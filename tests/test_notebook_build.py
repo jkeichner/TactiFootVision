@@ -246,7 +246,7 @@ def test_the_colab_links_open_each_notebook_at_one_release():
     for name in NOTEBOOKS:
         url = common.Notebook(name).colab_url
         assert url == (
-            "https://colab.research.google.com/github/RedHot099/TactiFootVision"
+            "https://colab.research.google.com/github/jkeichner/TactiFootVision"
             f"/blob/{common.RELEASE_TAG}/notebooks/{name}.ipynb"
         )
         assert (root / "notebooks" / f"{name}.ipynb").is_file()

@@ -1,13 +1,13 @@
 # TactiFoot Vision
 
-[![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/RedHot099/TactiFootVision/blob/v0.3.0/notebooks/00_overview.ipynb)
+[![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/jkeichner/TactiFootVision/blob/v0.3.0/notebooks/00_overview.ipynb)
 [![PyPI](https://img.shields.io/pypi/v/tactifoot-vision)](https://pypi.org/project/tactifoot-vision/)
 [![Python](https://img.shields.io/pypi/pyversions/tactifoot-vision)](https://pypi.org/project/tactifoot-vision/)
-[![License](https://img.shields.io/pypi/l/tactifoot-vision)](https://github.com/RedHot099/TactiFootVision/blob/master/LICENSE)
-[![CI](https://github.com/RedHot099/TactiFootVision/actions/workflows/ci.yml/badge.svg?branch=master)](https://github.com/RedHot099/TactiFootVision/actions/workflows/ci.yml)
+[![License](https://img.shields.io/pypi/l/tactifoot-vision)](https://github.com/jkeichner/TactiFootVision/blob/master/LICENSE)
+[![CI](https://github.com/jkeichner/TactiFootVision/actions/workflows/ci.yml/badge.svg?branch=master)](https://github.com/jkeichner/TactiFootVision/actions/workflows/ci.yml)
 [![Ruff](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/astral-sh/ruff/main/assets/badge/v2.json)](https://github.com/astral-sh/ruff)
 
-![TactiFoot Vision on one attacking move](https://raw.githubusercontent.com/RedHot099/TactiFootVision/master/docs/media/tactifoot_promo.avif)
+![TactiFoot Vision on one attacking move](https://raw.githubusercontent.com/jkeichner/TactiFootVision/master/docs/media/tactifoot_promo.avif)
 
 TactiFoot Vision turns football match video into tactical data. It finds and follows every player and the ball, works out who plays for which team, and maps the action onto the pitch in metres.
 
@@ -52,16 +52,16 @@ tactifoot run pipeline.yaml --video match.mp4 --output-dir outputs/match
 ## Contributing
 
 ```bash
-git clone https://github.com/RedHot099/TactiFootVision.git && cd TactiFootVision
+git clone https://github.com/jkeichner/TactiFootVision.git && cd TactiFootVision
 uv sync                 # the package, its dev tools and the notebook kernel
 uv run pytest -q        # the fast suite
 ```
 
 The notebooks are generated from `notebooks/build/`; the examples expect local
-data and weights. See the [notebooks README](https://github.com/RedHot099/TactiFootVision/blob/master/notebooks/README.md).
+data and weights. See the [notebooks README](https://github.com/jkeichner/TactiFootVision/blob/master/notebooks/README.md).
 
 ## Learn more
 
-- **[Notebooks](https://github.com/RedHot099/TactiFootVision/blob/master/notebooks/README.md):** executed walkthroughs of every module, from data to visualisation. Each opens in Colab; start with `00_overview`.
-- **[Architecture](https://github.com/RedHot099/TactiFootVision/blob/master/docs/ARCHITECTURE.md):** modules, interfaces, run files and the CLI.
-- **[Examples](https://github.com/RedHot099/TactiFootVision/tree/master/examples):** runnable scripts for each area and the CLI.
+- **[Notebooks](https://github.com/jkeichner/TactiFootVision/blob/master/notebooks/README.md):** executed walkthroughs of every module, from data to visualisation. Each opens in Colab; start with `00_overview`.
+- **[Architecture](https://github.com/jkeichner/TactiFootVision/blob/master/docs/ARCHITECTURE.md):** modules, interfaces, run files and the CLI.
+- **[Examples](https://github.com/jkeichner/TactiFootVision/tree/master/examples):** runnable scripts for each area and the CLI.
