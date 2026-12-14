@@ -59,22 +59,26 @@ def evaluate_lines(
     pairs = []
     for clip in clips:
         reader = VideoReader(clip.video_path)
+        fps = clip.fps if clip.fps > 0 else reader.fps
         homography = LineHomographyEstimator(**dict(estimator or {}))
-        homography.reset(frame_rate=reader.fps)
+        homography.reset(frame_rate=fps)
         empty = sv.Detections.empty()
         frames = []
         for index, frame in reader.frames():
             _, matrix = frame_homography(model, homography, frame)
-            frames.append(FrameResult(index, index / reader.fps, empty, empty, ball_candidates=empty,
+            frames.append(FrameResult(index, index / fps, empty, empty, ball_candidates=empty,
                                       homography=matrix, homography_fit=homography.fit))  # fmt: skip
-        result = PipelineResult(frames, reader.fps, reader.size, [], homography.pitch,
+        if len(frames) != len(clip):
+            raise RuntimeError(
+                f"Read {len(frames)} of {len(clip)} frames from {clip.video_path} "
+                f"(clip {clip.name})"
+            )
+        result = PipelineResult(frames, fps, reader.size, [], homography.pitch,
                                 temporal_filter=homography.temporal_filter, temporal_filter_recorded=True)  # fmt: skip
-        if (
-            smooth and homography.temporal_filter is not None
-        ):  # no filter: no pass to run
-            result = smooth_line_homographies(
-                result
-            )  # with the settings the result records
+        # Without a filter there is no pass to run; otherwise smooth with the
+        # settings the result recorded.
+        if smooth and homography.temporal_filter is not None:
+            result = smooth_line_homographies(result)
         pairs.append((result, clip))
     if len(pairs) == 1:
         return evaluate_homography(*pairs[0])

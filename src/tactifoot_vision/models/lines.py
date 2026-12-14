@@ -64,6 +64,10 @@ class PitchLineModel(Model):
     output ``stride`` (2 or 4) and input ``width`` (the frame keeps 16:9),
     for training; a checkpoint carries its own shape, so these three must
     then be left unset. ``conf`` is the heatmap probability a point needs.
+    Checkpoints are loaded with ``torch.load(..., weights_only=False)``; only
+    load weight files you trust. Training starts loader workers with ``spawn``
+    when ``workers > 0``, so a plain script calling ``tv.train`` should wrap
+    it in ``if __name__ == "__main__":`` (or pass ``workers=0``).
 
     Example::
 

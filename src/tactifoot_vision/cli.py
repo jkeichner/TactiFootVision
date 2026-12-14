@@ -271,6 +271,8 @@ def _unwrap_optional(annotation: Any) -> Any:
             return args[0]
         if all(isinstance(a, type) and issubclass(a, str) for a in args):
             return str  # an enum or its string (ADR 0004): the flag's text as it is
+        if set(args) == {str, Path}:
+            return Path
     return annotation
 
 

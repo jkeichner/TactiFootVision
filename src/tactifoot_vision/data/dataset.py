@@ -176,6 +176,11 @@ class Dataset:
         ``ValueError``, as is no clip at all.
         """
         task = Task.parse(task, "task")
+        if task is Task.LINES:
+            raise ValueError(
+                "Dataset.from_clips builds detection or pose datasets; use "
+                "load_pitch_lines for pitch lines"
+            )
         clips = [clips] if isinstance(clips, LabelledClip) else list(clips)
         if not clips:
             raise ValueError("A dataset from clips needs at least one clip")

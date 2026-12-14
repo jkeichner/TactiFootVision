@@ -227,14 +227,16 @@ The tested code is the branch `feature/pitch-line-homography` at `e8b0326` (its 
 **Byte-identical to the tested code** (`git diff e8b0326 -- <path>` is empty):
 - `src/tactifoot_vision/pitch/fit.py`, `pitch/markings.py`, `pitch/temporal.py`: the joint fit, the markings, the Kalman filter and its RTS pass;
 - `src/tactifoot_vision/models/_line_net.py`: the line network;
-- `src/tactifoot_vision/data/pitch_lines.py`, `data/pitch_lines_v2.csv`: the line labels and the label rule;
-- `src/tactifoot_vision/cli.py` and `src/tactifoot_vision/__init__.py`;
+- `src/tactifoot_vision/data/pitch_lines_v2.csv`: the label rule table;
+- `src/tactifoot_vision/__init__.py`;
 - `tests/line_points.py`, `tests/test_pitch_fit.py`, `tests/test_enums.py`.
 
-**The tested code under this change's names.** These differ from the tested files only in the names `HomographyEstimator` -> `LineHomographyEstimator` and `smooth_homographies` -> `smooth_line_homographies`, and in the lines ruff wraps after the longer names:
-- `src/tactifoot_vision/evaluation/lines.py`;
-- `src/tactifoot_vision/models/lines.py`, the `lines` backend (one docstring reference);
-- `tests/test_temporal.py`, `tests/test_pitch_lines.py` (one line, in a `model` test).
+**The tested code under this change's names (plus small review guards).** These differ from `e8b0326` only in the temporary names `HomographyEstimator` -> `LineHomographyEstimator` and `smooth_homographies` -> `smooth_line_homographies`, plus small post-review input/CLI guards:
+- `src/tactifoot_vision/evaluation/lines.py` (uses `clip.fps` for image sequences and rejects truncated reads);
+- `src/tactifoot_vision/data/pitch_lines.py` (raises `FileNotFoundError` for a missing root folder);
+- `src/tactifoot_vision/cli.py` (parses `str | Path | None` flags as `Path`, not YAML);
+- `src/tactifoot_vision/models/lines.py`, the `lines` backend (docstring notes on `LineHomographyEstimator`, `spawn` workers and checkpoint trust);
+- `tests/test_temporal.py`, `tests/test_pitch_lines.py` (the `model` test name and regression tests for the guards above).
 
 **The tested code in new glue.** Under those renames, the code is the tested code; around it, the glue is new:
 - `pitch/line_homography.py` holds `HomographyFit` and `LineHomographyEstimator`. From `HomographyFit` to the end of the module it equals the tested `pitch/homography.py`. `frame_to_pitch`, `pitch_to_frame` and `visible_area` stay in `pitch/homography.py` beside the keypoint estimator.

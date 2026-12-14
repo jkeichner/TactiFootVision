@@ -68,3 +68,12 @@ def test_evaluate_points_a_lines_model_to_evaluate_lines():
         ValueError, match="No evaluation for lines models.*evaluate_lines"
     ):
         evaluate(FakeModel(Task.LINES, {}, ["Middle line"]), dataset)
+
+
+def test_from_clips_refuses_lines_task(tmp_path):
+    from tactifoot_vision.data import synthetic_pitch_clip
+    from test_synthetic_clip import FRAME, _camera
+
+    clip = synthetic_pitch_clip(tmp_path / "%06d.png", [_camera(0)], FRAME)
+    with pytest.raises(ValueError, match="load_pitch_lines"):
+        Dataset.from_clips([clip], task=Task.LINES)

@@ -137,3 +137,44 @@ def test_evaluate_lines_smooths_with_the_estimator_s_own_filter(tmp_path):
         estimator={"temporal_filter": None},
     )
     assert off.as_dict() == raw.as_dict()
+
+
+def test_evaluate_lines_uses_clip_fps_on_image_sequences(tmp_path, monkeypatch):
+    from tactifoot_vision.evaluation import evaluate_lines
+    from tactifoot_vision.pipeline import homographies as pipeline_homographies
+
+    clip = synthetic_pitch_clip(
+        tmp_path / "seq" / "%06d.png", [_camera(pan) for pan in range(4)], FRAME, fps=50
+    )
+    seen_fps: list[float | None] = []
+    smoothed_results = []
+    real_reset = LineHomographyEstimator.reset
+    real_smooth = pipeline_homographies.smooth_line_homographies
+
+    def spy_reset(self, frame_rate=None):
+        seen_fps.append(frame_rate)
+        return real_reset(self, frame_rate=frame_rate)
+
+    def spy_smooth(result, **kwargs):
+        smoothed_results.append(result)
+        return real_smooth(result, **kwargs)
+
+    monkeypatch.setattr(LineHomographyEstimator, "reset", spy_reset)
+    monkeypatch.setattr(
+        "tactifoot_vision.pipeline.smooth_line_homographies", spy_smooth
+    )
+    metrics = evaluate_lines(_PerfectLines([f.homography for f in clip]), clip)
+    assert metrics.availability == 1 and seen_fps[-1] == 50.0
+    assert len(smoothed_results) == 1 and smoothed_results[0].fps == 50.0
+    assert smoothed_results[0].frames[1].timestamp == pytest.approx(1 / 50.0)
+
+
+def test_evaluate_lines_refuses_truncated_image_sequence(tmp_path):
+    from tactifoot_vision.evaluation import evaluate_lines
+
+    clip = synthetic_pitch_clip(
+        tmp_path / "seq" / "%06d.png", [_camera(pan) for pan in range(5)], FRAME
+    )
+    (tmp_path / "seq" / "000002.png").unlink()
+    with pytest.raises(RuntimeError, match="Read 2 of 5 frames"):
+        evaluate_lines(_PerfectLines([f.homography for f in clip]), clip)

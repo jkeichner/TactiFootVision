@@ -64,6 +64,9 @@ def load_pitch_lines(
     """
     if calibration is None and gamestate is None:
         raise ValueError("Give a SoccerNet Calibration folder, a GSR folder, or both")
+    for label, root in (("calibration", calibration), ("gamestate", gamestate)):
+        if root is not None and not Path(root).is_dir():
+            raise FileNotFoundError(f"{label} folder not found: {root}")
     rule = LineRule.parse(rule, "rule")
     if not 0 <= interpolated_weight <= 1:
         raise ValueError(

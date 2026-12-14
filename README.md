@@ -76,6 +76,9 @@ result = tv.pipeline.smooth_line_homographies(result)  # the final track, over t
 In a run file, use a `lines:` section instead of `keypoints:` and add
 `postprocess: [{type: smooth_line_homographies}]`. The command
 `tactifoot train lines --calibration ... --gamestate ...` trains the weights.
+In a plain script (outside a notebook or the CLI), wrap `tv.train(ModelType.LINES, ...)` in
+`if __name__ == "__main__":` (or pass `workers=0`), because the line loader
+starts worker processes with `spawn`.
 
 On the 49 clips of SoccerNet's held-out GSR test set, the `final` track's
 pitch error is under 1 m on 93 % of a clip's frames, on average over the
