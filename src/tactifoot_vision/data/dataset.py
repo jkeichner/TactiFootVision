@@ -487,10 +487,10 @@ def _visible_arc(
     """Projected polyline of a circle or penalty arc clipped strictly to ``[0, width] x [0, height]``.
 
     Each sampled step is clipped to the visible side of the horizon, projected
-    and clipped to the frame rectangle. When a circle leaves and re-enters the
-    frame, every disjoint visible piece is kept and separated by a
-    ``[nan, nan]`` row so rasterizers draw each arc independently without
-    chords or points outside the frame.
+    and clipped to the frame rectangle. Disjoint visible pieces of at least
+    1 px total length are kept and separated by a ``[nan, nan]`` row so
+    rasterizers draw each arc independently without chords or points outside
+    the frame.
     """
     pts = _arc_points(marking)
     closed = marking.name is PitchMarking.CIRCLE_CENTRAL
@@ -515,16 +515,11 @@ def _visible_arc(
     if closed and len(runs) >= 2 and np.hypot(*(runs[-1][-1] - runs[0][0])) < 1e-3:
         runs[0] = runs[-1][:-1] + runs[0]
         runs.pop()
-    arrays = [
-        arr
-        for run in runs
-        if float(
-            np.linalg.norm(
-                np.diff(arr := np.asarray(run, dtype=np.float32), axis=0), axis=1
-            ).sum()
-        )
-        >= 1.0
-    ]
+    arrays: list[np.ndarray] = []
+    for run in runs:
+        arr = np.asarray(run, dtype=np.float32)
+        if float(np.linalg.norm(np.diff(arr, axis=0), axis=1).sum()) >= 1.0:
+            arrays.append(arr)
     if not arrays:
         return None
     if len(arrays) == 1:

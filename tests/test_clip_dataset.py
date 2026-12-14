@@ -539,6 +539,42 @@ def test_line_net_samples_leave_letterbox_padding_empty(tmp_path):
     assert float(target[INDEX[PitchMarking.CIRCLE_CENTRAL], :img_rows, :].max()) > 0.9
 
 
+def test_subpixel_arc_slivers_are_dropped_while_longer_arcs_survive(tmp_path):
+    """Arc runs shorter than 1 px are discarded (matching straight lines) while longer visible runs survive."""
+    from tactifoot_vision.data.pitch_lines import _polyline_runs
+
+    # At y = 26 and y = 42 the centre circle crosses x = 52.5 + sqrt(9.15^2 - 8^2).
+    # Extending the right edge 2 cm past that point puts two ~0.45 px slivers in the
+    # right corners while the left arc stays ~288 px long inside the frame.
+    y_top, y_bot = 26.0, 42.0
+    x_edge = 52.5 + float(np.sqrt(9.15**2 - (y_top - 34.0) ** 2))
+    x_right = x_edge + 0.02
+    dst = np.float32([[0, 0], [FRAME[0], 0], [*FRAME], [0, FRAME[1]]])
+    mixed = cv2.getPerspectiveTransform(
+        dst,
+        np.float32([[42.0, y_top], [x_right, y_top], [x_right, y_bot], [42.0, y_bot]]),
+    )
+    # Same right corner at 10x tighter poke (~0.13 px) without the left arc in view.
+    x_sliver = x_edge + 0.002
+    sliver_only = cv2.getPerspectiveTransform(
+        dst,
+        np.float32(
+            [[52.0, y_top], [x_sliver, y_top], [x_sliver, y_bot], [52.0, y_bot]]
+        ),
+    )
+
+    clip = _calibrated(tmp_path, "sliver", [mixed, sliver_only])
+    s_mixed, s_sliver = Dataset.from_clips(clip, train=1, valid=0, task=Task.LINES)[
+        "train"
+    ]
+
+    pts = s_mixed.annotations.lines[PitchMarking.CIRCLE_CENTRAL.value]
+    runs = _polyline_runs(pts)
+    assert len(runs) == 1 and np.isfinite(pts).all()
+    assert runs[0][:, 0].max() < FRAME[0] - 50  # only the long left arc remains
+    assert PitchMarking.CIRCLE_CENTRAL.value not in s_sliver.annotations.lines
+
+
 def test_a_wide_view_clips_straight_lines_and_keeps_the_centre_circle(tmp_path):
     clip = _calibrated(tmp_path, "wide", [_wide_view()])
 

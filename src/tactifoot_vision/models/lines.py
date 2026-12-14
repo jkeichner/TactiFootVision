@@ -40,9 +40,8 @@ logger = logging.getLogger(__name__)
 # their defaults take these values.
 DEFAULT_LR = 6e-4
 DEFAULT_WEIGHT_DECAY = 1e-4
-TARGET_VERSION = (
-    2  # 2: targets rasterized inside unpadded image bounds (zero letterbox margin)
-)
+# 2: targets rasterized inside unpadded image bounds (zero letterbox margin).
+TARGET_VERSION = 2
 _OPTIONS = ("weight_decay", "stop")
 
 
