@@ -133,10 +133,9 @@ class Dataset:
         frame's visible pitch markings (the 20 :class:`~tactifoot_vision.enums.PitchMarking`
         segments and arcs) are projected into frame pixels through the inverse
         of its frame -> pitch homography (in default 105 x 68 m pitch units),
-        clipped to the visible side of the horizon and to the frame (circles
-        and penalty arcs keep points in a padded box around the frame so
-        disjoint visible arcs stay intact when rasterised), with ``weight=1.0``
-        and ``view="main"`` (assuming main-side camera views). A frame without
+        clipped to the visible side of the horizon and to the frame (disjoint
+        visible arcs of a circle are separated by a ``[nan, nan]`` row), with
+        ``weight=1.0`` and ``view="main"`` (assuming main-side camera views). A frame without
         calibration or without any visible marking is left out; a clip without
         calibration truth is refused.
 
@@ -516,14 +515,24 @@ def _visible_arc(
     if closed and len(runs) >= 2 and np.hypot(*(runs[-1][-1] - runs[0][0])) < 1e-3:
         runs[0] = runs[-1][:-1] + runs[0]
         runs.pop()
-    if not runs:
+    arrays = [
+        arr
+        for run in runs
+        if float(
+            np.linalg.norm(
+                np.diff(arr := np.asarray(run, dtype=np.float32), axis=0), axis=1
+            ).sum()
+        )
+        >= 1.0
+    ]
+    if not arrays:
         return None
-    if len(runs) == 1:
-        return np.asarray(runs[0], dtype=np.float32)
+    if len(arrays) == 1:
+        return arrays[0]
     sep = np.full((1, 2), np.nan, dtype=np.float32)
-    parts = [np.asarray(runs[0], dtype=np.float32)]
-    for run in runs[1:]:
-        parts.extend([sep, np.asarray(run, dtype=np.float32)])
+    parts = [arrays[0]]
+    for arr in arrays[1:]:
+        parts.extend([sep, arr])
     return np.vstack(parts)
 
 

@@ -8,6 +8,7 @@ import numpy as np
 import supervision as sv
 
 from tactifoot_vision.data.annotations import Annotations
+from tactifoot_vision.data.pitch_lines import _polyline_runs
 from tactifoot_vision.enums import AnnotatorStyle, DetectionKey
 from tactifoot_vision.pipeline.result import FrameResult, ObjectMasks
 from tactifoot_vision.pitch.fit import LinePoints
@@ -416,11 +417,9 @@ def draw_annotations(
             text_thickness=max(1, thickness // 2),
             text_padding=max(2, round(6 * text_scale)),
         ).annotate(out, detections, labels=names)
-    from tactifoot_vision.data.pitch_lines import polyline_runs
-
     color = as_color(LINE_POINT_COLOR).as_bgr()
     for points in (annotations.lines or {}).values():
-        polys = [to_fixed(seg) for seg in polyline_runs(points)]
+        polys = [to_fixed(seg) for seg in _polyline_runs(points)]
         if polys:
             cv2.polylines(out, polys, False, color, thickness, cv2.LINE_AA, SUBPIXEL)
     return out

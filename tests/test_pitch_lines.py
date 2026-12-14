@@ -268,6 +268,7 @@ def test_training_writes_weights_and_a_manifest_and_resumes(tmp_path):
     assert set(result.metrics) == {"loss", "valid_loss"}
     manifest = json.loads((run / "manifest.json").read_text())
     assert manifest["recipe"]["epochs"] == 2 and manifest["recipe"]["lr"] == 6e-4
+    assert manifest["recipe"]["target_version"] == 2
     assert manifest["data"]["train"] == 4 and len(manifest["sessions"]) == 2
     assert manifest["weights_sha256"] and manifest["decoder_version"] == 1
     loaded = tv.load_model("lines", result.weights, device="cpu")
@@ -281,6 +282,13 @@ def test_training_writes_weights_and_a_manifest_and_resumes(tmp_path):
     assert all(torch.equal(first[k], second[k]) for k in first)
     with pytest.raises(ValueError, match="another recipe"):
         _tiny().train(ds, **(settings | {"epochs": 3}), exist_ok=True)
+    # an older manifest without target_version cannot be resumed into the new target layout
+    legacy = json.loads((run / "manifest.json").read_text())
+    legacy["recipe"].pop("target_version")
+    (run / "manifest.json").write_text(json.dumps(legacy))
+    with pytest.raises(ValueError, match="another recipe"):
+        _tiny().train(ds, **settings, exist_ok=True)
+    (run / "manifest.json").write_text(json.dumps(manifest))
     # another split of the data is refused too, and a checkpoint without a manifest
     with pytest.raises(ValueError, match="another recipe or data"):
         _tiny().train(ds.subset({"train": 3}), **settings, exist_ok=True)

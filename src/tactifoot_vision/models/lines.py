@@ -40,6 +40,9 @@ logger = logging.getLogger(__name__)
 # their defaults take these values.
 DEFAULT_LR = 6e-4
 DEFAULT_WEIGHT_DECAY = 1e-4
+TARGET_VERSION = (
+    2  # 2: targets rasterized inside unpadded image bounds (zero letterbox margin)
+)
 _OPTIONS = ("weight_decay", "stop")
 
 
@@ -171,6 +174,7 @@ class PitchLineModel(Model):
             "epochs": config.epochs, "batch_size": config.batch_size, "lr": lr,
             "weight_decay": weight_decay, "seed": config.seed, "workers": config.workers,
             "spec": asdict(self.spec), "pretrained": self.pretrained, "start_weights": _str(self.weights),
+            "target_version": TARGET_VERSION,
         }  # fmt: skip
         index = _sample_index({Split.TRAIN: train, Split.VALID: valid})
         data = {

@@ -420,8 +420,10 @@ examples/             one script per functional area
   per-class table `per_class`, via `supervision.metrics`). Same numbers for
   every backend, so YOLO and RF-DETR compare fairly. A `lines` model has
   no dataset metric (`evaluate` says so): `evaluate_lines(model, clips,
-  smooth=True, estimator=None, independent_frames=False)` runs it and a `HomographyEstimator` over
-  labelled clips (then `smooth_homographies`) and returns
+  smooth=True, estimator=None, independent_frames=False)` runs it and a
+  `HomographyEstimator` over labelled clips (then `smooth_homographies` when
+  `smooth=True` and `independent_frames=False`; with `independent_frames=True`
+  the estimator resets before each frame and smoothing is skipped) and returns
   `evaluate_homography` / `evaluate_homography_clips` metrics.
 * `compare_with_statsbomb(freeze_frames, statsbomb, period=1)` → merged table
   with the nearest detected player or goalkeeper per StatsBomb object and its

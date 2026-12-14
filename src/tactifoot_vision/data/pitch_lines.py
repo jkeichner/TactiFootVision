@@ -145,7 +145,7 @@ def gamestate_lines(
     return samples
 
 
-def polyline_runs(pts: np.ndarray) -> list[np.ndarray]:
+def _polyline_runs(pts: np.ndarray) -> list[np.ndarray]:
     """Split a ``(P, 2)`` polyline array at non-finite separator rows into runs of >= 2 points."""
     arr = np.asarray(pts, float)
     if arr.ndim != 2 or arr.shape[1] != 2 or len(arr) < 2:
@@ -188,7 +188,7 @@ def render_line_targets(
             continue
         polys = [
             np.round((seg / stride - 0.5) * (1 << _SHIFT)).astype(np.int32)
-            for seg in polyline_runs(pts)
+            for seg in _polyline_runs(pts)
         ]
         if not polys:
             continue

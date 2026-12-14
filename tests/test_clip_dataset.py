@@ -468,7 +468,7 @@ def test_a_calibrated_clip_becomes_pitch_line_samples(tmp_path):
 
 
 def test_a_split_circle_keeps_every_visible_arc_for_target_rendering(tmp_path):
-    from tactifoot_vision.data.pitch_lines import polyline_runs
+    from tactifoot_vision.data.pitch_lines import _polyline_runs
     from tactifoot_vision.viz import draw_annotations
 
     # Three cases where the centre circle leaves the frame and re-enters it:
@@ -491,7 +491,7 @@ def test_a_split_circle_keeps_every_visible_arc_for_target_rendering(tmp_path):
         clip = synthetic_pitch_clip(tmp_path / tag / "%06d.png", [homography], size)
         (sample,) = Dataset.from_clips(clip, train=1, valid=0, task=Task.LINES)["train"]
         pts = sample.annotations.lines[PitchMarking.CIRCLE_CENTRAL.value]
-        runs = polyline_runs(pts)
+        runs = _polyline_runs(pts)
         assert len(runs) >= 2, tag
         for run in runs:
             assert ((run >= -1e-4) & (run <= (size[0] + 1e-4, size[1] + 1e-4))).all()
