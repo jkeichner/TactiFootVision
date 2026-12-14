@@ -641,7 +641,13 @@ def test_the_visualisation_notebook_shows_every_annotator_style_and_flag(build):
     from tactifoot_vision.viz import FrameAnnotator
 
     cells = _generated("05_visualisation")
-    options = set(inspect.signature(FrameAnnotator).parameters) - {"pitch"}
+    # draw_line_points and line_point_threshold belong to the opt-in line path;
+    # the notebooks switch when it becomes the default.
+    options = set(inspect.signature(FrameAnnotator).parameters) - {
+        "pitch",
+        "draw_line_points",
+        "line_point_threshold",
+    }
     assert options <= _keywords(cells)
     assert {s.value for s in AnnotatorStyle} <= _strings(cells)
     assert {
