@@ -18,7 +18,9 @@ class Annotations:
         boxes: ``(N, 4)`` float32 ``xyxy`` boxes.
         class_ids: ``(N,)`` int64 indices into the dataset's ``class_names``.
         lines: pitch line data (:data:`Task.LINES`, no objects): marking
-            name -> ``(P, 2)`` float32 pixel points along its visible part;
+            name -> ``(P, 2)`` float32 pixel points along its visible part
+            (disjoint visible pieces, e.g. of a circle crossing out of and back
+            into the frame, may be separated by a ``[nan, nan]`` row);
             ``None`` for the other tasks.
         weight: the sample's weight in training (a line label interpolated
             between key frames weighs less).

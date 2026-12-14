@@ -320,7 +320,13 @@ class _Samples(torch.utils.data.Dataset):
                 rng,
                 FLIP_ACROSS if ann.view is PitchView.ALONG else FLIP_ALONG,
             )
-        target = render_line_targets(lines, self.spec.out_size, self.spec.stride)
+        out_w, out_h = self.spec.out_size
+        img_w = min(out_w, math.ceil(image.shape[1] / self.spec.stride))
+        img_h = min(out_h, math.ceil(image.shape[0] / self.spec.stride))
+        target = np.zeros((len(MARKINGS), out_h, out_w), np.float32)
+        target[:, :img_h, :img_w] = render_line_targets(
+            lines, (img_w, img_h), self.spec.stride
+        )
         w, h = self.spec.input_size
         canvas = np.full((h, w, 3), 114, np.uint8)
         canvas[: image.shape[0], : image.shape[1]] = image[..., ::-1]

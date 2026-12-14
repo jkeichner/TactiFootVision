@@ -487,15 +487,16 @@ print("frames with a ball carrier:", int(carriers["track_id"].notna().sum()), "|
 
 Components are plain objects, so changing one is a change of argument:
 `tracker=sam2_tracker` above swapped the tracker, and leaving out
-`team_classifier` skips the teams. For a moving camera, `line_model` and
-`homography` take the place of `fixed_homography` and `undistortion`: the
-line model finds points along each frame's painted markings and the estimator
-fits that frame's homography. Run on the held-out rendered views, whose true
-homographies are known, `evaluate_homography` measures how far from the truth
-the pipeline puts pitch points, in metres; on a continuous video, the
-whole-video `smooth_homographies` pass runs an RTS smoother over the causal
-filter's segments. On real broadcast footage the same pipeline takes a line
-model trained on SoccerNet's line labels.
+`team_classifier` skips the teams. For a moving camera, `line_model` takes the
+place of `fixed_homography` and `undistortion`: the pipeline builds a
+`HomographyEstimator`, finds points along each frame's painted markings and
+fits a homography per frame. On the continuous 10-frame `steady` clip below,
+the whole-video `smooth_homographies` pass runs an RTS smoother over the causal
+filter's segments and `evaluate_homography` measures the jitter reduction in
+metres; on the 25 independent `held_out` views, `evaluate_lines(...,
+independent_frames=True)` resets the estimator before every frame and scores
+each view against its exact calibration truth. On real broadcast footage the
+same pipeline takes a line model trained on SoccerNet's line labels.
 """)
     nb.code("""
 # Moving-camera pipeline + whole-video RTS pass on a continuous 10-frame clip (same view with noise).
@@ -515,7 +516,7 @@ print("steady clip jitter (m): causal", round(tv.evaluation.evaluate_homography(
 
 # Independent held-out views: reset the estimator before every frame.
 homography_metrics = tv.evaluation.evaluate_lines(
-    line_model, held_out, smooth=False, independent_frames=True
+    line_model, held_out, independent_frames=True
 )
 pd.Series(homography_metrics.as_dict()).drop("truth").astype(float).round(3).to_frame("held-out views")
 """)

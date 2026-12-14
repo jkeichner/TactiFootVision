@@ -367,8 +367,10 @@ def test_evaluate_lines_independent_frames_resets_before_every_frame(
     held = evaluate_lines(_DropMiddle(cameras), clip, smooth=False)
     assert held.availability == 1.0
 
-    # With independent_frames, the estimator resets before every frame: no hold and no previous seed.
+    # With independent_frames (even at default smooth=True), the estimator resets
+    # before every frame and whole-video smoothing is skipped.
     seen_last: list[bool] = []
+    smooth_calls: list[int] = []
     real_update = HomographyEstimator.update
 
     def spy_update(self, points, frame_size):
@@ -376,11 +378,14 @@ def test_evaluate_lines_independent_frames_resets_before_every_frame(
         return real_update(self, points, frame_size)
 
     monkeypatch.setattr(HomographyEstimator, "update", spy_update)
-    independent = evaluate_lines(
-        _DropMiddle(cameras), clip, smooth=False, independent_frames=True
+    monkeypatch.setattr(
+        "tactifoot_vision.pipeline.smooth_homographies",
+        lambda *a, **kw: smooth_calls.append(1),
     )
+    independent = evaluate_lines(_DropMiddle(cameras), clip, independent_frames=True)
     assert independent.availability == pytest.approx(2 / 3)
     assert seen_last == [True, True, True]
+    assert smooth_calls == []
 
 
 def test_an_image_sequence_path_writes_one_image_per_frame_from_0(tmp_path):

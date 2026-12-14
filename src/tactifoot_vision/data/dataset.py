@@ -411,11 +411,7 @@ def _frame_lines(
             pts = np.vstack(clipped)
             proj = np.column_stack([pts, np.ones(2)]) @ to_frame.T
             q = proj[:, :2] / proj[:, 2:]
-            seg = (q[0], q[1])
-            for nx, ny, c in ((1, 0, 0), (-1, 0, width), (0, 1, 0), (0, -1, height)):
-                seg = _clip_segment(seg[0], seg[1], nx, ny, c)
-                if seg is None:
-                    break
+            seg = _clip_to_frame(q[0], q[1], width, height)
             if seg is not None and np.hypot(*(seg[1] - seg[0])) >= 1.0:
                 lines[marking.name.value] = np.vstack(seg).astype(np.float32)
         else:
@@ -464,6 +460,23 @@ def _arc_points(marking: Marking) -> np.ndarray:
     )
 
 
+def _clip_to_frame(
+    a: np.ndarray, b: np.ndarray, width: int, height: int
+) -> tuple[np.ndarray, np.ndarray] | None:
+    """Clip a 2D pixel segment ``a -> b`` to ``[0, width] x [0, height]``."""
+    seg: tuple[np.ndarray, np.ndarray] | None = (a, b)
+    for nx, ny, c in (
+        (1.0, 0.0, 0.0),
+        (-1.0, 0.0, float(width)),
+        (0.0, 1.0, 0.0),
+        (0.0, -1.0, float(height)),
+    ):
+        seg = _clip_segment(seg[0], seg[1], nx, ny, c)
+        if seg is None:
+            return None
+    return seg
+
+
 def _visible_arc(
     marking: Marking,
     to_frame: np.ndarray,
@@ -472,49 +485,46 @@ def _visible_arc(
     width: int,
     height: int,
 ) -> np.ndarray | None:
-    """Projected polyline of a circle or penalty arc when any part lies inside the frame.
+    """Projected polyline of a circle or penalty arc clipped strictly to ``[0, width] x [0, height]``.
 
-    Keeping points in a padded box around the frame (in front of the horizon)
-    preserves every disjoint visible arc and exact frame-edge crossings when
-    ``cv2.polylines`` draws the marking, without chords across the frame.
+    Each sampled step is clipped to the visible side of the horizon, projected
+    and clipped to the frame rectangle. When a circle leaves and re-enters the
+    frame, every disjoint visible piece is kept and separated by a
+    ``[nan, nan]`` row so rasterizers draw each arc independently without
+    chords or points outside the frame.
     """
     pts = _arc_points(marking)
-    in_front = (pts @ w[:2] + w[2]) >= margin
-    if not in_front.any():
+    closed = marking.name is PitchMarking.CIRCLE_CENTRAL
+    count = len(pts) if closed else len(pts) - 1
+    runs: list[list[np.ndarray]] = []
+    for i in range(count):
+        clipped_pitch = _clip_segment(
+            pts[i], pts[(i + 1) % len(pts)], w[0], w[1], w[2] - margin
+        )
+        if clipped_pitch is None:
+            continue
+        pair = np.vstack(clipped_pitch)
+        proj = np.column_stack([pair, np.ones(2)]) @ to_frame.T
+        q = proj[:, :2] / proj[:, 2:]
+        seg = _clip_to_frame(q[0], q[1], width, height)
+        if seg is None or np.hypot(*(seg[1] - seg[0])) < 1e-4:
+            continue
+        if runs and np.hypot(*(runs[-1][-1] - seg[0])) < 1e-3:
+            runs[-1].append(seg[1])
+        else:
+            runs.append([seg[0], seg[1]])
+    if closed and len(runs) >= 2 and np.hypot(*(runs[-1][-1] - runs[0][0])) < 1e-3:
+        runs[0] = runs[-1][:-1] + runs[0]
+        runs.pop()
+    if not runs:
         return None
-    proj = np.column_stack([pts, np.ones(len(pts))]) @ to_frame.T
-    denom = np.where(in_front, proj[:, 2], 1.0)
-    xy = proj[:, :2] / denom[:, None]
-    inside = (
-        in_front
-        & (xy[:, 0] >= 0)
-        & (xy[:, 0] <= width)
-        & (xy[:, 1] >= 0)
-        & (xy[:, 1] <= height)
-    )
-    if not inside.any():
-        return None
-    pad_x, pad_y = 4 * width, 4 * height
-    kept = (
-        in_front
-        & (xy[:, 0] >= -pad_x)
-        & (xy[:, 0] <= width + pad_x)
-        & (xy[:, 1] >= -pad_y)
-        & (xy[:, 1] <= height + pad_y)
-    )
-    if marking.name is PitchMarking.CIRCLE_CENTRAL:
-        if kept.all():
-            return np.vstack([xy, xy[:1]]).astype(np.float32)
-        shift = int(np.flatnonzero(~kept)[0])
-        xy = np.roll(xy, -shift, axis=0)
-        kept = np.roll(kept, -shift)
-        inside = np.roll(inside, -shift)
-    idx = np.flatnonzero(kept)
-    runs = np.split(idx, np.flatnonzero(np.diff(idx) > 1) + 1)
-    best = max(runs, key=lambda r: int(inside[r].sum()))
-    if len(best) < 2 or not inside[best].any():
-        return None
-    return xy[best].astype(np.float32)
+    if len(runs) == 1:
+        return np.asarray(runs[0], dtype=np.float32)
+    sep = np.full((1, 2), np.nan, dtype=np.float32)
+    parts = [np.asarray(runs[0], dtype=np.float32)]
+    for run in runs[1:]:
+        parts.extend([sep, np.asarray(run, dtype=np.float32)])
+    return np.vstack(parts)
 
 
 def _frame_images(clip: LabelledClip) -> list[Path]:

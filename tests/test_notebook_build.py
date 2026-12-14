@@ -846,7 +846,11 @@ def _attr_chain(node: ast.AST) -> list[str] | None:
 
 
 def test_user_code_calls_match_package_signatures(build):
-    """Every direct ``tv.*(...)`` call in notebooks, examples and READMEs binds to its real signature."""
+    """Every direct ``tv.*(...)`` call in notebooks, examples and READMEs binds to its real signature.
+
+    Only dotted calls rooted at ``tv`` are checked; method calls on instances
+    created inside a cell are outside this static check.
+    """
     import inspect
 
     import tactifoot_vision as tv
@@ -879,7 +883,7 @@ def test_user_code_calls_match_package_signatures(build):
                     *([object()] * len(node.args)),
                     **{kw.arg: object() for kw in node.keywords if kw.arg is not None},
                 )
-            except TypeError as exc:
+            except (TypeError, ValueError) as exc:
                 errors.append(
                     f"{where} line {node.lineno}: {'.'.join(chain)}(...): {exc}"
                 )

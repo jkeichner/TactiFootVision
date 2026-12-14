@@ -292,7 +292,7 @@ whole-video smoothing.
     nb.code("""
 pitch_model = lines_run.load()
 line_metrics = tv.evaluation.evaluate_lines(
-    pitch_model, test_clips, smooth=False, independent_frames=True
+    pitch_model, test_clips, independent_frames=True
 )
 pd.Series(line_metrics.as_dict()).drop("truth").astype(float).round(3).to_frame("held-out test clips")
 """)

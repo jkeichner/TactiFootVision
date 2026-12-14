@@ -206,10 +206,23 @@ def test_a_result_without_fits_comes_back_unchanged_with_a_warning(caplog):
         np.testing.assert_array_equal(got.homography, want.homography)
 
 
-def test_no_op_smoothing_preserves_undistorted_pitch_xy(caplog):
-    """A static fisheye result has no fits and undistorted pitch_xy: smooth_homographies must not reproject it."""
+@pytest.mark.parametrize(
+    ("fits", "recorded_none", "warning"),
+    [
+        (False, False, "no per-frame fits"),
+        (True, True, "without a temporal filter"),
+    ],
+)
+def test_no_op_smoothing_preserves_undistorted_pitch_xy(
+    caplog, fits, recorded_none, warning
+):
+    """Both no-op early returns of smooth_homographies must preserve undistorted pitch_xy without reprojecting."""
     fixed = _pan(1)[0]
-    result = _result([fixed] * 4, fits=False)
+    result = _result([fixed] * 4, fits=fits)
+    if recorded_none:
+        result = dataclasses.replace(
+            result, temporal_filter=None, temporal_filter_recorded=True
+        )
     for frame in result:
         # Distinct from raw frame_to_pitch(..., fixed), as an undistorted fisheye pipeline produces.
         frame.detections.data["pitch_xy"] = frame.detections.data["pitch_xy"] + 3.5
@@ -230,7 +243,7 @@ def test_no_op_smoothing_preserves_undistorted_pitch_xy(caplog):
         smoothed = smooth_homographies(result)
 
     assert smoothed is not result
-    assert "no per-frame fits" in caplog.text
+    assert warning in caplog.text
     for got, (people_xy, ball_xy, cand_xy) in zip(smoothed, before, strict=True):
         np.testing.assert_array_equal(got.pitch_xy, people_xy)
         np.testing.assert_array_equal(got.ball_xy, ball_xy)

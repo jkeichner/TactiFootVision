@@ -455,60 +455,88 @@ def test_a_calibrated_clip_becomes_pitch_line_samples(tmp_path):
         for name, pts in annotations.lines.items():
             assert pts.dtype == np.float32 and pts.ndim == 2 and pts.shape[1] == 2
             assert len(pts) >= 2
-            assert np.isfinite(pts).all()
-            inside = (
-                (pts[:, 0] >= -1e-4)
-                & (pts[:, 0] <= FRAME[0] + 1e-4)
-                & (pts[:, 1] >= -1e-4)
-                & (pts[:, 1] <= FRAME[1] + 1e-4)
-            )
-            if name.startswith("Circle"):
-                assert inside.any()
-            else:
-                assert inside.all()
-            pitch_xy = frame_to_pitch(pts, homography)
-            idx = np.full(len(pts), INDEX[PitchMarking(name)], dtype=int)
+            finite = pts[np.isfinite(pts).all(axis=1)]
+            assert len(finite) >= 2
+            assert (
+                (finite >= -1e-4) & (finite <= (FRAME[0] + 1e-4, FRAME[1] + 1e-4))
+            ).all()
+            pitch_xy = frame_to_pitch(finite, homography)
+            idx = np.full(len(finite), INDEX[PitchMarking(name)], dtype=int)
             assert marking_distance(idx, pitch_xy).max() < 0.05
         targets = render_line_targets(annotations.lines, (80, 45), stride=4)
         assert targets.shape == (20, 45, 80) and targets.max() > 0.5
 
 
 def test_a_split_circle_keeps_every_visible_arc_for_target_rendering(tmp_path):
-    # Two cases where the centre circle leaves the frame and re-enters it:
-    # a broadcast view from the notebook recipe and a close-up across the middle.
+    from tactifoot_vision.data.pitch_lines import polyline_runs
+    from tactifoot_vision.viz import draw_annotations
+
+    # Three cases where the centre circle leaves the frame and re-enters it:
+    # a broadcast view from the notebook recipe, a close-up, and a narrow strip
+    # where the unseen parts lie far beyond 4*height outside the frame.
     broadcast = broadcast_homographies(40, (640, 360), seed=1)[32]
     closeup = cv2.getPerspectiveTransform(
         np.float32([[0, 0], [320, 0], [320, 180], [0, 180]]),
         np.float32([[42.5, 28.5], [62.5, 28.5], [62.5, 39.5], [42.5, 39.5]]),
     )
+    narrow_strip = cv2.getPerspectiveTransform(
+        np.float32([[0, 0], [640, 0], [640, 360], [0, 360]]),
+        np.float32([[42.5, 33.1], [62.5, 33.1], [62.5, 34.9], [42.5, 34.9]]),
+    )
     for tag, homography, size in (
         ("broadcast", broadcast, (640, 360)),
         ("closeup", closeup, (320, 180)),
+        ("narrow_strip", narrow_strip, (640, 360)),
     ):
         clip = synthetic_pitch_clip(tmp_path / tag / "%06d.png", [homography], size)
         (sample,) = Dataset.from_clips(clip, train=1, valid=0, task=Task.LINES)["train"]
         pts = sample.annotations.lines[PitchMarking.CIRCLE_CENTRAL.value]
-        inside = (
-            (pts[:, 0] >= 0)
-            & (pts[:, 0] <= size[0])
-            & (pts[:, 1] >= 0)
-            & (pts[:, 1] <= size[1])
-        )
-        idx = np.flatnonzero(inside)
-        runs = np.split(idx, np.flatnonzero(np.diff(idx) > 1) + 1)
-        assert len(runs) >= 2
+        runs = polyline_runs(pts)
+        assert len(runs) >= 2, tag
+        for run in runs:
+            assert ((run >= -1e-4) & (run <= (size[0] + 1e-4, size[1] + 1e-4))).all()
         grid = (size[0] // 4, size[1] // 4)
         channel = render_line_targets(sample.annotations.lines, grid, stride=4)[
             INDEX[PitchMarking.CIRCLE_CENTRAL]
         ]
         for run in runs:
-            mid = pts[run[len(run) // 2]]
+            mid = run[len(run) // 2]
             gx, gy = int(round(mid[0] / 4)), int(round(mid[1] / 4))
             patch = channel[max(0, gy - 1) : gy + 2, max(0, gx - 1) : gx + 2]
             assert patch.max() > 0.9, (tag, mid)
-        if tag == "closeup":
-            # No stray chord across the centre of the close-up.
-            assert channel[grid[1] // 2, grid[0] // 2] == 0.0
+        if tag == "narrow_strip":
+            # Check both expected circle crossings (52.5 +- 9.15 m -> x = 27.2 and 612.8 px)
+            # independently of the returned points, with no chord across the middle.
+            from tactifoot_vision.data import Annotations
+
+            assert channel[:, 5:9].max() > 0.9
+            assert channel[:, 151:156].max() > 0.9
+            assert channel[:, 40:120].max() == 0.0
+            circle_only = Annotations(
+                [], [], lines={PitchMarking.CIRCLE_CENTRAL.value: pts}
+            )
+            drawn = draw_annotations(
+                np.zeros((size[1], size[0], 3), np.uint8), circle_only
+            )
+            assert drawn[:, :40].any() and drawn[:, -40:].any()
+            assert not drawn[:, 160:480].any()
+
+
+def test_line_net_samples_leave_letterbox_padding_empty(tmp_path):
+    """640x360 frames padded to 640x368 for the line network keep zero targets in the gray bottom margin."""
+    from tactifoot_vision.models._line_net import NetSpec, _Samples
+
+    size = (640, 360)
+    homography = broadcast_homographies(40, size, seed=8)[30]
+    clip = synthetic_pitch_clip(tmp_path / "pad" / "%06d.png", [homography], size)
+    dataset = Dataset.from_clips(clip, train=1, valid=0, task=Task.LINES)
+    spec = NetSpec()
+    _, target, _ = _Samples(dataset["train"], spec, augment=False, seed=0)[0]
+    img_rows = size[1] // spec.stride
+    assert target.shape == (len(MARKINGS), spec.out_size[1], spec.out_size[0])
+    assert spec.out_size[1] > img_rows
+    assert float(target[:, img_rows:, :].max()) == 0.0
+    assert float(target[INDEX[PitchMarking.CIRCLE_CENTRAL], :img_rows, :].max()) > 0.9
 
 
 def test_a_wide_view_clips_straight_lines_and_keeps_the_centre_circle(tmp_path):
