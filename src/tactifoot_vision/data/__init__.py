@@ -1,4 +1,4 @@
-"""Data preparation: annotated datasets, pitch line labels, labelled clips (read or synthetic), format conversion, video frames, StatsBomb events."""
+"""Data preparation: annotated datasets (from files or labelled clips), pitch line labels, labelled clips (read or synthetic), format conversion, video frames, StatsBomb events."""
 
 from tactifoot_vision.data.annotations import (
     NOT_LABELLED,
@@ -18,7 +18,7 @@ from tactifoot_vision.data.labelled_clip import (
 )
 from tactifoot_vision.data.pitch_lines import load_pitch_lines, render_line_targets
 from tactifoot_vision.data.statsbomb import load_statsbomb
-from tactifoot_vision.data.synthetic import synthetic_pitch_clip
+from tactifoot_vision.data.synthetic import broadcast_homographies, synthetic_pitch_clip
 from tactifoot_vision.data.video import VideoReader, extract_frames
 
 __all__ = [
@@ -35,6 +35,7 @@ __all__ = [
     "Task",
     "Truth",
     "VideoReader",
+    "broadcast_homographies",
     "download_demo",
     "extract_frames",
     "load_dataset",
