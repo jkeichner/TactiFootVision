@@ -153,6 +153,10 @@ def test_load_pitch_lines_builds_a_lines_dataset(tmp_path):
         load_pitch_lines(calib, rule="other")
     with pytest.raises(ValueError, match="Give"):
         load_pitch_lines()
+    with pytest.raises(FileNotFoundError, match="calibration folder not found"):
+        load_pitch_lines(calibration=tmp_path / "missing")
+    with pytest.raises(FileNotFoundError, match="gamestate folder not found"):
+        load_pitch_lines(gamestate=tmp_path / "missing")
 
 
 def test_shipped_rule_table_holds_the_v2_training_images():
@@ -358,6 +362,26 @@ def test_cli_trains_lines_from_soccernet_folders(tmp_path, monkeypatch, capsys):
         main(["train", "lines", "--data", "d", "--calibration", str(calib)])
     with pytest.raises(SystemExit):
         main(["train", "lines"])
+    # A numeric directory name stays a Path rather than becoming an int via YAML.
+    numeric = _calibration(tmp_path / "2024", "train", count=2)
+    monkeypatch.chdir(tmp_path)
+    calls.clear()
+    assert (
+        main(
+            [
+                "train",
+                "lines",
+                "--calibration",
+                numeric.name,
+                "--rule",
+                "none",
+                "--splits",
+                "[train]",
+            ]
+        )
+        == 0
+    )
+    assert len(calls[0][0][1]["train"]) == 2
 
 
 # --------------------------------------------------------------- real weights

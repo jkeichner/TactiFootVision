@@ -36,7 +36,7 @@ reaches both modes without editing `cli.py` or `run_file.py`.
 
 | Area | Module | Main entry points |
 |---|---|---|
-| Data preparation | `tv.data` | `load_dataset`, `load_pitch_lines`, `Dataset` (`from_clips`, `subset`, `resplit`, `merge`, `with_split`, `summary`, `to_yolo`, `to_coco`), `load_labelled_clip` / `synthetic_pitch_clip` → `LabelledClip` (`UNKNOWN_TEAM`), `VideoReader`, `extract_frames`, `load_statsbomb`, `download_demo` → `DemoData` |
+| Data preparation | `tv.data` | `load_dataset`, `load_pitch_lines`, `Dataset` (`from_clips`, `subset`, `resplit`, `merge`, `with_split`, `summary`, `to_yolo`, `to_coco`), `load_labelled_clip` / `synthetic_pitch_clip` → `LabelledClip` (`UNKNOWN_TEAM`), `broadcast_homographies`, `VideoReader`, `extract_frames`, `load_statsbomb`, `download_demo` → `DemoData` |
 | Data augmentation | `tv.augment` | `Compose`, `OneOf`, geometric and photometric transforms, `augment_dataset` |
 | Model training | `tv.models` (+ `tv.train`) | `load_model`, `train`, `Model.train`, `TrainConfig`, `TrainResult` |
 | Model inference | `tv.models`, `tv.tracking`, `tv.teams`, `tv.pitch`, `tv.pipeline` | `Model.predict`, `create_tracker`, `TeamClassifier`, `HomographyEstimator`, `Pipeline.run` → `PipelineResult` |
@@ -61,6 +61,8 @@ label rule, views and backbones) is a `StrEnum` in
 `tv.enums`, taken as a member or its plain string and written as the string
 ([ADR 0004](adr/0004-fixed-vocabularies-are-str-enums.md)); a built-in
 backend needs a member of its name enum, which a test keeps equal to the registry.
+User code imports the members from there, as the notebooks, examples and
+README do: `from tactifoot_vision.enums import ModelType, Split, TrackerType`.
 
 ## Layout
 
@@ -75,18 +77,20 @@ src/tactifoot_vision/
   cli.py              `tactifoot` command (init / run / train / evaluate / info)
   data/               annotations.py (Task, Annotations), dataset.py (Sample, Dataset),
                       yolo.py, coco.py (format IO), labelled_clip.py (LabelledClip,
-                      load_labelled_clip), soccernet.py, synthetic.py,
+                      load_labelled_clip), soccernet.py, synthetic.py
+                      (synthetic_pitch_clip, broadcast_homographies), video.py,
+                      statsbomb.py, demo.py
+                      (download_demo: one SoccerTrack v2 match, laid out for the readers),
                       pitch_lines.py (load_pitch_lines, render_line_targets; the label
                       rule pitch_lines_v2.csv)
-                      (synthetic_pitch_clip), video.py, statsbomb.py, demo.py
-                      (download_demo: one SoccerTrack v2 match, laid out for the readers)
   augment/            base.py (Transform, Compose, OneOf), geometric.py, photometric.py,
                       dataset.py (augment_dataset)
   models/             base.py (Model, TrainConfig, TrainResult, MODELS, load_model, train),
                       ultralytics.py (YOLODetector), rfdetr.py (RFDETRDetector),
                       lines.py (PitchLineModel) with _line_net.py (its torch code)
   evaluation/         detection.py, tracking.py, hota.py (TrackEval),
-                      homography.py, statsbomb.py, __init__ (evaluate dispatcher)
+                      homography.py, lines.py (evaluate_lines), statsbomb.py,
+                      __init__ (evaluate dispatcher)
   pitch/              pitch.py (SoccerPitch, pitch_markings), markings.py (the 20 markings'
                       geometry), fit.py (the homography fit: LinePoints, FitConfig, solve),
                       homography.py (HomographyEstimator, HomographyFit), temporal.py (FilterConfig,
@@ -97,7 +101,7 @@ src/tactifoot_vision/
   pipeline/           pipeline.py (Pipeline), result.py (FrameResult, PipelineResult),
                       postprocess.py (POSTPROCESSES, reproject, remap_track_ids),
                       ball.py (track_ball), tracks.py (join_tracks), roles.py (assign_roles),
-                      homographies.py (smooth_homographies)
+                      homographies.py (frame_homography, smooth_homographies)
   analysis/           direction.py (attack_direction), carriers.py (ball_carriers,
                       possession, passes, pass_counts, carrier_table),
                       velocity.py (velocities), space.py (space_control)
@@ -192,24 +196,31 @@ examples/             one script per functional area
   every link mode and loses nothing else. A marker entry that does not
   resolve inside the export folder (an absolute path, `..`, a symlinked
   folder) is refused, so a corrupt marker deletes nothing.
-* `Dataset.from_clips(clips, train, valid, test, seed)` builds a detection
-  dataset from one or more labelled clips with box truth. The fractions
+* `Dataset.from_clips(clips, train, valid, test, seed, task="detect")` builds a
+  detection dataset from one or more labelled clips with box truth, or with
+  `task="lines"` a pitch-line dataset (`Task.LINES`) from clips with
+  calibration truth (synthetic, SoccerNet GSR). The fractions
   count clips and round as in `resplit`, so every frame of a clip lands in
-  the clip's split. Each frame with a box is a sample whose image is that
+  the clip's split. Each labelled frame is a sample whose image is that
   frame's file of the clip's image sequence, referenced in place; the
   sequence must hold one image per frame, numbered without a gap, its
   lowest-numbered image being frame 0 as `VideoReader` reads it, so a
   missing or extra image cannot move the labels onto other frames. That
   first number must be 0 to 4, the numbers OpenCV looks for; SoccerNet
   folders start at 1 (image `n` is frame `n - 1`). No clip at all is
-  refused; a clip without a boxed frame warns and still takes a clip's
-  share of its split. A frame
-  without a box is left out, since a clip cannot tell an empty frame from
-  an unlabelled one. Boxes are clipped to the image, as both exporters
-  write them. Classes are `player`, `goalkeeper`, `referee`, `ball`. A clip
-  without box truth or with another class, one read from a video file and
-  the same clip given twice (paths resolved) are refused. Only `to_yolo` /
-  `to_coco` with `link="copy"` copy frames.
+  refused; a clip without a labelled frame warns and still takes a clip's
+  share of its split. For `task="detect"`, a frame without a box is left out,
+  boxes are clipped to the image, and classes are `player`, `goalkeeper`,
+  `referee`, `ball`. A clip without the task's truth or with another detection
+  class, one read from a video file and the same clip given twice (paths
+  resolved) are refused. Only `to_yolo` / `to_coco` with `link="copy"` copy
+  frames.
+  For `task="lines"`, each calibrated frame's visible pitch markings (the 20
+  `PitchMarking` segments and arcs) are projected through the inverse of its
+  homography (in default 105 × 68 m pitch units), clipped to the visible side
+  of the horizon and to the frame, with `weight=1.0` and `view="main"`.
+  Uncalibrated frames and frames showing no marking are left out; a clip
+  without calibration truth is refused, naming it.
 * `Dataset.with_split(split, samples)` returns a copy with one split replaced.
   `merge` needs the same task and classes.
 * `VideoReader(path)` (a video file, or an OpenCV image-sequence pattern
@@ -218,7 +229,7 @@ examples/             one script per functional area
   `frames(start=0, end=None, stride=1)` → `(index, frame)` pairs, `read(index)`.
   `frames` checks the range when called (`start >= 0`, `end >= start`,
   `stride >= 1`); `read` refuses negative indices.
-* `extract_frames(video, out_dir, start=0, end=None, stride=25)` → image paths.
+* `extract_frames(video, out_dir, start=0, end=None, stride=25)` → image paths, named `<video stem>_<index>` (an image sequence: after its folder).
   Frame ranges use `start`, `end` (exclusive, `None` = to the end) and
   `stride` everywhere: `VideoReader.frames`, `extract_frames`, `Pipeline.run`.
 * `Dataset.resplit(train, valid, test)` rounds the split boundaries
@@ -283,6 +294,20 @@ examples/             one script per functional area
   is a flat stand colour. `line_width` is in metres; `noise` (Gaussian, grey
   levels) and `occluders` (player-sized boxes per frame) are drawn from
   `seed`, so the same arguments give the same video. Frame sizes must be even.
+  A `path` that is an image-sequence pattern (`views/%06d.png`) writes image
+  `n` for frame `n` instead of a video and names the clip after the folder,
+  so `Dataset.from_clips` can reference its frames; images of the pattern
+  numbered beyond the new frames are refused.
+* `broadcast_homographies(count, frame_size=(1280, 720), *, seed=0)` → frame →
+  pitch homographies of random views of a broadcast camera: 10-35 m behind
+  the touchline `y = 68` (bottom of the frame), 15-30 m up, near the halfway
+  line, panned and tilted to a point of the pitch, 15-60° horizontal field
+  of view, roll within 2°. The frame centre always shows the pitch (the
+  renderer's precondition), and so does the middle column a quarter of the
+  way down, so far-side views zoom in instead of showing stands. Seeded.
+  Rendered with `synthetic_pitch_clip` and turned into a dataset with
+  `from_clips(task="lines")`, they give pitch line training data without
+  private footage.
 * `load_statsbomb(path)` → DataFrame of StatsBomb 360 freeze-frame objects merged with event timing.
 * `load_pitch_lines(calibration=None, gamestate=None, *, splits=("train", "valid"), rule="soccernet-v2", interpolated_weight=0.5)`
   → a `Task.LINES` dataset (no objects): each sample's `Annotations.lines`
@@ -813,6 +838,10 @@ nothing (`PipelineResult.export` writes their tables).
   `ball_carrier` (a `tracker_id`) rings that person at their feet in
   `ball_color`, over any mask and under the boxes; `None` or an id nobody in the frame has
   draws nothing. No label and no panel.
+  `draw_line_points` draws `FrameResult.line_points` (the line method's) of
+  probability at least `line_point_threshold` (0.3), orange when the
+  homography puts them within 1 m of their marking, red otherwise;
+  `draw_annotations` draws a lines sample's labels as polylines.
 * `PitchRadar(pitch, ...)`: `draw(frame_result, space_control=None, frame=None, history=None,
   frame_size=None, velocities=None)`
   → top-down pitch image; a `SpaceControl` on the radar's pitch tints the
@@ -910,7 +939,7 @@ Each section maps onto exactly one package call:
 | `tracker` | `tv.tracking.create_tracker(type, **rest)` | absent: `Pipeline`'s default; `null`: no tracking |
 | `teams` | `TeamClassifier(**section)` | absent or `null`: no teams; `{}`: defaults; keys checked against `TeamClassifier` plus the chosen embedder's constructor |
 | `pitch` | `SoccerPitch(**section)` | |
-| `homography` | `HomographyEstimator(pitch, **section)` | gets the pitch built from `pitch` |
+| `homography` | `HomographyEstimator(pitch, **section)` | gets the pitch built from `pitch`; keys checked against `HomographyEstimator` |
 | `pipeline` | `Pipeline(**section)` | the scalar arguments (`include_classes`, `keep_masks`, ...) |
 | `render.annotator` | `FrameAnnotator(pitch=result.pitch, **section)` | |
 | `render.radar` | `PitchRadar(pitch=result.pitch, **section)` | `null`: no radar |

@@ -1,12 +1,25 @@
 """03_training_and_evaluation.ipynb: `tv.models` training and `tv.evaluation` metrics."""
 
-from common import Notebook
+from common import (
+    DEMO_DETECTOR,
+    DETECTOR_EPOCHS,
+    DETECTOR_IMGSZ,
+    DETECTOR_WEIGHTS,
+    PITCH_TRAINING_DATASET,
+    REPO_URL,
+    RFDETR_GUARD,
+    Notebook,
+)
+
+from tactifoot_vision.data.demo import ATTRIBUTION as DEMO_ATTRIBUTION
 
 
 def notebook() -> Notebook:
     nb = Notebook("03_training_and_evaluation")
-    nb.md("""
+    nb.md(f"""
 # Training and evaluation with `tv.models` and `tv.evaluation`
+
+{nb.badge}
 
 Three backends sit behind one `Model` interface:
 
@@ -14,18 +27,32 @@ Three backends sit behind one `Model` interface:
 |---|---|---|
 | `yolo` | Ultralytics YOLO | player, goalkeeper, referee and ball boxes |
 | `rfdetr` | RF-DETR | the same boxes, transformer detector |
-| `lines` | the package (torch) | points on the painted pitch markings, for the homography |
+| `lines` | ResNet-18 + FPN (PyTorch) | points along the 20 painted pitch markings |
 
-All train with the same `train` call; the detectors are scored by the same
-evaluation code, so their numbers compare directly.
+All three train with the same `train` call. Detectors share one COCO-style
+evaluation; the line model is scored through the homographies its points fit.
 
-The training runs here are **short demos**: a few epochs on a subset, enough
-to show the interface in a few minutes. The checkpoints in `models/` were
-trained on the full datasets for far longer (200 epochs for the YOLO models,
-about 30 for RF-DETR, 20 for the line model), and they are the ones the other
-notebooks use.
+It runs on open data, the same from a checkout and on Google Colab:
 
-Part of the [TactiFoot Vision notebooks](README.md).
+* the SoccerTrack v2 demo match from `tv.data.download_demo` (about 300 MB,
+  CC BY 4.0), on which a player detector trains for a few minutes, as in the
+  [overview]({REPO_URL}/notebooks/00_overview.ipynb);
+* a pitch-line dataset rendered here from the package's synthetic pitch,
+  on which a short pitch-line model trains.
+
+Both runs are short demonstrations of the interface, not models for real
+matches. **On Colab**, pick a GPU first (Runtime, Change runtime type, T4
+GPU); the notebook then takes about ten minutes. The RF-DETR cells run only
+where the `rfdetr` extra is installed, which Colab's runtime is not (see
+below).
+
+The demo data needs your own free Hugging Face token, as a Colab secret
+named `HF_TOKEN` (or the environment variable of that name, or a saved
+`hf auth login`). The [overview]({REPO_URL}/notebooks/00_overview.ipynb)
+lists the three steps to get one.
+
+Part of the [TactiFoot Vision notebooks]({REPO_URL}/notebooks/README.md);
+datasets are introduced in [01_data]({REPO_URL}/notebooks/01_data.ipynb).
 """)
     nb.setup(
         imports="""
@@ -37,14 +64,26 @@ from pathlib import Path
 import pandas as pd
 
 import tactifoot_vision as tv
-""",
-        body="""
-detection = tv.load_dataset(DATA / "datasets" / "football_yolo")
-line_data = tv.load_pitch_lines(DATA / "SoccerNetCalibration").subset({"train": 400, "valid": 100}, seed=0)
-train_set = detection.subset({"train": 300, "valid": 60}, seed=0)  # demo-sized
-print(train_set)
-""",
+from tactifoot_vision.enums import ModelType, Split, Task
+"""
     )
+
+    nb.md("""
+## Demo frames
+
+`download_demo` fetches the demo match once; a second call does nothing. Its
+detection dataset holds frames of one static camera that sees the whole pitch
+through a fisheye lens, 4096x1080 pixels, so a player is about 25x60 pixels.
+The demo labels only the 22 players: the dataset declares the package's four
+detection classes, and `goalkeeper`, `referee` and `ball` stay empty.
+""")
+    nb.code("""
+demo = tv.data.download_demo(DATA / "demo")
+dataset = tv.load_dataset(demo.detect_yaml)
+print(dataset)
+tv.viz.show_samples(dataset, Split.TRAIN, n=2, cols=1)
+""")
+
     nb.md("""
 ## Backends and settings
 
@@ -75,90 +114,137 @@ print(tv.TrainConfig(epochs=50, mosaic=0.0))
 print("backend options:", tv.TrainConfig(epochs=50, mosaic=0.0).backend_options)
 """)
     nb.md("""
-One config serves the detector demo runs below: few epochs, everything written
-under this notebook's output folder. `exist_ok=True` reuses the run folders
-when the notebook runs again instead of numbering new ones.
+A config can serve several runs. This one is used by the RF-DETR and pitch
+line runs below: everything goes under this notebook's output folder, and
+`exist_ok=True` reuses the run folders when the notebook runs again instead of
+numbering new ones.
 """)
     nb.code("""
-config = tv.TrainConfig(epochs=20, batch_size=16, output_dir=OUT / "runs", exist_ok=True)
+config = tv.TrainConfig(batch_size=16, output_dir=OUT / "runs", exist_ok=True)
 """)
 
-    nb.md("""
+    nb.md(f"""
 ## Training: one call for every backend
 
 `tv.train(name, dataset, config, weights=..., **overrides)` exports the dataset
 in the format the backend needs (YOLO folder or COCO folder) into the run
 folder, trains, and returns a `TrainResult`. Keyword overrides replace single
-config fields. The trainers print a lot, so `%%capture` keeps their logs out of
-the notebook (`yolo_log.show()` prints them).
+config fields, and without a config they are the whole of it.
 
-The detectors train on the 300-image subset, a few of which are shown first.
+The detector is the overview's: the COCO weights `{DETECTOR_WEIGHTS}` that
+Ultralytics publishes, trained for {DETECTOR_EPOCHS} epochs on the demo frames
+at {DETECTOR_IMGSZ} pixels on the long side, because the players are small;
+about five minutes on a Colab T4. While it runs, one bar shows the epoch, the
+training loss and the validation mAP50, and the loss and metric curves under
+it are redrawn after every epoch (`progress=False` gives the backend's own
+log instead).
 """)
-    nb.code("""
-tv.viz.show_samples(train_set, "train", n=3)
-""")
-    nb.code("""
-%%capture yolo_log
-yolo_run = tv.train("yolo", train_set, config, weights="yolo11n.pt", name="yolo11n")
-""")
+    nb.code(DEMO_DETECTOR, live_log=True)
     nb.md("""
 A `TrainResult` holds the best checkpoint, the run folder, the per-epoch
 history and the validation metrics of the best checkpoint. Metric keys are the
 same for every backend.
 """)
     nb.code("""
-print("weights:", os.path.relpath(yolo_run.weights))
-print("metrics:", {k: round(v, 3) for k, v in yolo_run.metrics.items()})
-yolo_run.history.head(3)
-""")
-    nb.code("""
-tv.viz.plot_training(yolo_run)
+print("weights:", os.path.relpath(training.weights))
+print("metrics:", {k: round(v, 3) for k, v in training.metrics.items()})
+training.history.head(3)
 """)
     nb.md("""
-RF-DETR trains through the same interface. Here the model is created first and
-trained with `Model.train`, the method form of the same call; afterwards the
-object holds the trained weights. `weights=None` starts from the COCO-pretrained
-checkpoint. `grad_accum_steps` is an RF-DETR option.
+`plot_training` draws the curves of a finished run from its history: the
+figure the progress bar showed, for a run trained with `progress=False`, by
+another backend or loaded later.
+""")
+    nb.code("""
+tv.viz.plot_training(training)
+""")
+    nb.md("""
+A misspelt option or a backend name for a `TrainConfig` field fails at once,
+before a run folder exists:
+""")
+    nb.code("""
+detector = training.load()
+for option in ({"epoch": 5}, {"batch": 8}):
+    try:
+        detector.train(dataset, config, **option)
+    except ValueError as error:
+        print("ValueError:", error)
+""")
+
+    nb.md("""
+### RF-DETR
+
+RF-DETR trains through the same interface. Its cells run only where the
+`rfdetr` extra is installed: the extra pins numpy and transformers below the
+versions Colab ships, so on Colab they print one line and skip, and a local
+environment with the extra (`pip install "tactifoot-vision[rfdetr]"`, or
+`uv sync --extra rfdetr` in a checkout) runs them. The saved outputs of this
+notebook come from such a run.
+""")
+    nb.code(RFDETR_GUARD)
+    nb.md("""
+Here the model is created first and trained with `Model.train`, the method
+form of the same call; afterwards the object holds the trained weights.
+`weights=None` starts from the COCO-pretrained checkpoint, and
+`grad_accum_steps` is an RF-DETR option. One epoch on a hundred demo frames
+keeps it to a few minutes: enough to show the interface, far too short to
+find players this small. RF-DETR's own log is long, so `%%capture` keeps it
+out of the notebook (`rfdetr_log.show()` prints it).
 """)
     nb.code("""
 %%capture rfdetr_log
-# RF-DETR suggests optimize_for_inference() on its first prediction and torch warns
-# about a meshgrid argument inside RF-DETR; both are benign here.
-logging.getLogger("rfdetr.detr").addFilter(lambda record: "not optimized for inference" not in record.getMessage())
-warnings.filterwarnings("ignore", message="torch.meshgrid")
-rfdetr = tv.load_model("rfdetr", size="base")
-rfdetr_run = rfdetr.train(train_set, config, epochs=3, batch_size=4, grad_accum_steps=4, name="rfdetr")
+if has_rfdetr:
+    # RF-DETR suggests optimize_for_inference() on its first prediction and torch warns
+    # about a meshgrid argument inside RF-DETR; both are benign here.
+    logging.getLogger("rfdetr.detr").addFilter(lambda record: "not optimized for inference" not in record.getMessage())
+    warnings.filterwarnings("ignore", message="torch.meshgrid")
+    rfdetr = tv.load_model(ModelType.RFDETR, size="base")
+    rfdetr_run = rfdetr.train(dataset.subset({Split.TRAIN: 100, Split.VALID: 20}, seed=0), config,
+                              epochs=1, batch_size=4, grad_accum_steps=4, name="rfdetr")
 """)
     nb.code("""
-print("metrics:", {k: round(v, 3) for k, v in rfdetr_run.metrics.items()})
-tv.viz.plot_training(rfdetr_run)
+if has_rfdetr:
+    print("metrics:", {k: round(v, 3) for k, v in rfdetr_run.metrics.items()})
+    display(tv.viz.plot_training(rfdetr_run))
+""")
+
+    nb.md(f"""
+### A pitch line model
+
+The pitch-line model (`lines`, ResNet-18 + FPN) predicts 20 heatmaps — one
+per painted `PitchMarking` — and decodes ridge points for
+`HomographyEstimator`. Its training data here is rendered from the package's
+synthetic pitch, as in [01_data]({REPO_URL}/notebooks/01_data.ipynb), larger
+and harder: `broadcast_homographies` draws random views of a main broadcast
+camera, `synthetic_pitch_clip` renders the markings through them with noise
+and player-sized boxes in front of the lines, and
+`Dataset.from_clips(..., task=Task.LINES)` projects every visible marking
+into frame pixels. The split counts clips, so the test clips share no view
+with training. Rendering takes seconds on a CPU.
+
+This is a demonstration of the API: a model that finds the pitch in real
+footage trains on SoccerNet's line labels (`tv.load_pitch_lines`).
+""")
+    nb.code(f"""
+{PITCH_TRAINING_DATASET.strip()}
+print(pitch_data)
+tv.viz.show_samples(pitch_data, Split.TRAIN, n=3)
 """)
     nb.md("""
-RF-DETR ignores options it does not know, so a typo would go unnoticed. The
-backend checks them and fails before the run folder is created.
+It trains with the same call and the shared config (`lines` reads the
+`Task.LINES` dataset directly without exporting, and augments online with
+random zoom, view-aware flip, colour jitter and blur). Twenty epochs from an
+ImageNet-pretrained ResNet-18 take under a minute on a GPU.
 """)
+    nb.code(
+        """
+lines_run = tv.train(ModelType.LINES, pitch_data, config, epochs=20, name="pitch_lines")
+""",
+        live_log=True,
+    )
     nb.code("""
-try:
-    rfdetr.train(train_set, config, epoch=5)
-except ValueError as error:
-    print("ValueError:", error)
-""")
-    nb.md("""
-The pitch line model learns heatmaps of the 20 SoccerNet markings from
-SoccerNet's line labels: `tv.load_pitch_lines(calibration, gamestate)` reads
-the Camera Calibration and Game State folders into a `lines` dataset (the
-shipped label rule keeps the main-side and along-the-pitch training images).
-It trains with the same call; a run folder that holds a checkpoint resumes
-from it, and `manifest.json` records the recipe, the data and the versions.
-The checkpoint in `models/` is the declared recipe (20 epochs, batch 12) on
-the full set.
-""")
-    nb.code("""
-%%capture lines_log
-lines_run = tv.train("lines", line_data, epochs=2, batch_size=12, output_dir=config.output_dir, name="pitch_lines")
-""")
-    nb.code("""
-print(lines_run.metrics)
+print("weights:", os.path.relpath(lines_run.weights))
+print("metrics:", {k: round(v, 4) for k, v in lines_run.metrics.items()})
 tv.viz.plot_training(lines_run)
 """)
 
@@ -171,21 +257,19 @@ by one shared implementation, with classes matched by name, so YOLO and
 RF-DETR are scored identically. `TrainResult.load()` rebuilds a trained model.
 """)
     nb.code("""
-detectors = {
-    "YOLO11n (demo run)": yolo_run.load(),
-    "RF-DETR base (demo run)": rfdetr,
-    "YOLO11l (models/)": tv.load_model("yolo", MODELS / "detector_yolo11l.pt"),
-    "RF-DETR sample (models/)": tv.load_model("rfdetr", MODELS / "rfdetr_smoketest_sample.pth"),
-}
-detection_metrics = {name: tv.evaluate(model, detection) for name, model in detectors.items()}
+detectors = {"YOLO11s (overview recipe)": detector}
+if has_rfdetr:
+    detectors["RF-DETR base (one epoch)"] = rfdetr
+detection_metrics = {name: tv.evaluate(model, dataset) for name, model in detectors.items()}
 pd.DataFrame({name: m.as_dict() for name, m in detection_metrics.items()}).T.round(3)
 """)
     nb.md("""
-`DetectionMetrics` also has a per-class table. The ball, small and often
-blurred, is the hardest class.
+`DetectionMetrics` also has a per-class table. Here only `player` has
+instances; on a dataset with all four classes the ball, small and often
+blurred, is the hardest one.
 """)
     nb.code("""
-detection_metrics["RF-DETR sample (models/)"].per_class.round(3)
+detection_metrics["YOLO11s (overview recipe)"].per_class.round(3)
 """)
     nb.md("""
 `plot_metrics` draws one model's per-class AP, or compares several side by side
@@ -193,5 +277,29 @@ when given a dict.
 """)
     nb.code("""
 tv.viz.plot_metrics(detection_metrics)
+""")
+    nb.md("""
+A `lines` model has no per-image dataset metric (`evaluate` points to
+`evaluate_lines`): what matters is how accurately its points fit the pitch
+homography in metres. `evaluate_lines` runs the model and `HomographyEstimator`
+over the held-out test clips (which took no part in training) and scores the
+fitted matrices against exact calibration truth. Because these synthetic
+views are independent frames rather than a continuous pan, temporal
+filtering is turned off.
+""")
+    nb.code("""
+pitch_model = lines_run.load()
+line_metrics = tv.evaluation.evaluate_lines(
+    pitch_model, test_clips, smooth=False, estimator={"temporal_filter": None}
+)
+pd.Series(line_metrics.as_dict()).drop("truth").astype(float).round(3).to_frame("held-out test clips")
+""")
+
+    nb.md(f"""
+## Sources
+
+{DEMO_ATTRIBUTION}
+
+The pitch line frames are rendered by `tactifoot_vision`.
 """)
     return nb

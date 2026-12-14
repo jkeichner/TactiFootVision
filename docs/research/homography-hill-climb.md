@@ -230,17 +230,18 @@ REPORT sections 13 to 19; `GUARD_RULE.md`.
   - **runs:** `runs/<row>/<split>/` (`run.json` gives commit and weights hash); TS-WorldCup runs in `joint/ts_worldcup/runs/`;
   - **TS-WorldCup data:** `external/ts_worldcup/`.
 
-## 12. This branch is the tested code
+## 12. This branch and the tested code
 
-The tested tree is the local branch `feature/pitch-line-homography` at `e8b0326`, whose code paths equal those of `research/homography-final` at its final commit `1492a5af76414ba1d3f4184b57eb5c765d8727e3`. The change that makes the line method the default was made by taking that tree whole, so
+The tested tree is the local branch `feature/pitch-line-homography` at `e8b0326`, whose code paths equal those of `research/homography-final` at `1492a5af76414ba1d3f4184b57eb5c765d8727e3`.
 
-```
-git diff e8b0326 -- src examples notebooks uv.lock
-```
+**Byte-identical to `e8b0326`:**
+- `src/tactifoot_vision/pitch/fit.py`, `pitch/markings.py`, `pitch/temporal.py`, `pitch/homography.py`: the joint fit, the markings, the Kalman filter, its RTS pass and `HomographyEstimator`;
+- `src/tactifoot_vision/models/_line_net.py`: the line network;
+- `src/tactifoot_vision/data/pitch_lines_v2.csv`: the label rule table;
+- `src/tactifoot_vision/pipeline/homographies.py`: `frame_homography` and `smooth_homographies`.
 
-is empty on it. Beyond the tested tree it differs in five places, none of them in the package's code: a test fake in `tests/test_models.py` lost a dead `keypoints` argument, one comment in `pyproject.toml` no longer names pitch keypoints, one sentence of ADR 0005 was corrected, this document gained its figures (`docs/media/homography/`), and this paragraph.
-- **The package, the examples, the notebooks and the locked dependencies** are therefore the ones the research branch tested; its tests differ by that one test fake.
-- **The notebooks** are the files rebuilt on the research branch at `79a2940` with `--execute` and the SAM2 checkout. The later changes to `src` do not change any notebook's output: no notebook or example calls `evaluate_lines` or `smooth_homographies`, and none prints a whole result.
-- **Outside `experiments/`,** this branch differs from the research branch at `1492a5af7641` in `README.md` and ADR 0005, which cite this document instead of research paths, in this document and its figures, and in the two files named above (`tests/test_models.py`, `pyproject.toml`).
-- **The frozen rows** were last rerun on valid and calib-valid at `a57c7ad`, with the final `src` (`experiments/homography_joint/results/compare_runs_*_f6_a57c7ad.json` on the research branch). They equal their frozen records on both tracks, on every frame.
-- **Every gate of AGENTS.md** ran on both branches at their final commits.
+**Changes beyond `e8b0326` (none touch the line network, fit or temporal filter):**
+- **Review guards from #54:** `evaluation/lines.py` uses `clip.fps` and rejects truncated reads; `data/pitch_lines.py` raises `FileNotFoundError` for missing roots; `cli.py` parses `str | Path` flags as `Path`; `models/lines.py` documents `spawn` workers and checkpoint trust.
+- **Colab notebooks & clip datasets (#53 reconciled here):** `Dataset.from_clips(..., task=Task.LINES)` projects pitch markings from calibrated clips (replacing `task="pose"`), `broadcast_homographies` and `synthetic_pitch_clip` image sequences stay on `master`, `viz/plots.py` labels `Task.LINES` counts in `show_samples`, `examples/` and `README.md` use `tv.enums` members, and the six Colab-ready notebooks under `notebooks/` are rebuilt for the line model.
+- **Documentation and figures:** this document and `docs/media/homography/`, ADR 0005, `docs/ARCHITECTURE.md` and `README.md`.
+- **The frozen rows** were last rerun on valid and calib-valid at `a57c7ad`, with the same line network, fit and temporal filter (`experiments/homography_joint/results/compare_runs_*_f6_a57c7ad.json` on the research branch). They equal their frozen records on both tracks, on every frame.

@@ -1,3 +1,4 @@
+from dataclasses import replace
 from pathlib import Path
 
 import cv2
@@ -11,9 +12,15 @@ from tactifoot_vision.data import (
     LabelledFrame,
     Task,
     Truth,
+    broadcast_homographies,
     load_dataset,
     load_labelled_clip,
+    render_line_targets,
+    synthetic_pitch_clip,
 )
+from tactifoot_vision.enums import PitchMarking, PitchView
+from tactifoot_vision.pitch import frame_to_pitch
+from tactifoot_vision.pitch.markings import INDEX, MARKINGS, marking_distance
 
 CLASSES = ["player", "goalkeeper", "referee", "ball"]
 SEQINFO = """[Sequence]
@@ -408,3 +415,136 @@ def test_a_clip_without_a_boxed_frame_warns_and_keeps_its_split_slot(tmp_path, c
     # The empty clip took the other split's one slot, which stays empty.
     assert len(dataset.split_names) == 1
     assert len(dataset) == 2
+
+
+# --------------------------------------------------- pitch lines (Task.LINES)
+FRAME = (320, 180)
+
+
+def _calibrated(root, name, homographies):
+    """A synthetic clip of these frame -> pitch homographies, as an image sequence."""
+    return synthetic_pitch_clip(root / name / "%06d.png", homographies, FRAME)
+
+
+def _wide_view():
+    """Frame -> pitch homography of the centre: the far touchline on row 15, the near one on the bottom row."""
+    src = np.float32([[27.5, 68], [77.5, 68], [87.5, 0], [17.5, 0]])
+    dst = np.float32([[0, 180], [320, 180], [290, 15], [30, 15]])
+    return cv2.getPerspectiveTransform(dst, src)
+
+
+def test_a_calibrated_clip_becomes_pitch_line_samples(tmp_path):
+    homographies = broadcast_homographies(4, FRAME, seed=0)
+    clip = _calibrated(tmp_path, "views", homographies)
+
+    dataset = Dataset.from_clips(clip, train=1, valid=0, task=Task.LINES)
+
+    assert dataset.task is Task.LINES
+    assert dataset.class_names == [m.value for m in MARKINGS]
+    samples = dataset["train"]
+    assert [s.image_path for s in samples] == [
+        tmp_path / "views" / f"{n:06d}.png" for n in range(4)
+    ]
+    for sample, homography in zip(samples, homographies, strict=True):
+        annotations = sample.annotations
+        assert (sample.width, sample.height) == FRAME
+        assert len(annotations) == 0
+        assert annotations.weight == 1.0
+        assert annotations.view is PitchView.MAIN
+        assert annotations.lines and set(annotations.lines) <= set(dataset.class_names)
+        for name, pts in annotations.lines.items():
+            assert pts.dtype == np.float32 and pts.ndim == 2 and pts.shape[1] == 2
+            assert len(pts) >= 2
+            assert ((pts >= -1e-4) & (pts <= (FRAME[0] + 1e-4, FRAME[1] + 1e-4))).all()
+            pitch_xy = frame_to_pitch(pts, homography)
+            idx = np.full(len(pts), INDEX[PitchMarking(name)], dtype=int)
+            assert marking_distance(idx, pitch_xy).max() < 0.05
+        targets = render_line_targets(annotations.lines, (80, 45), stride=4)
+        assert targets.shape == (20, 45, 80) and targets.max() > 0.5
+
+
+def test_a_wide_view_clips_straight_lines_and_keeps_the_centre_circle(tmp_path):
+    clip = _calibrated(tmp_path, "wide", [_wide_view()])
+
+    (sample,) = Dataset.from_clips(clip, train=1, valid=0, task="lines")["train"]
+    lines = sample.annotations.lines
+    assert {
+        PitchMarking.SIDE_LINE_TOP.value,
+        PitchMarking.SIDE_LINE_BOTTOM.value,
+        PitchMarking.MIDDLE_LINE.value,
+        PitchMarking.CIRCLE_CENTRAL.value,
+    } <= set(lines)
+    # The far touchline's endpoints lie outside the frame, yet the clipped segment
+    # runs along row 15 inside the frame.
+    top = lines[PitchMarking.SIDE_LINE_TOP.value]
+    assert len(top) == 2
+    np.testing.assert_allclose(top[:, 1], [15.0, 15.0], atol=1e-3)
+    # The full centre circle is visible and closed.
+    circle = lines[PitchMarking.CIRCLE_CENTRAL.value]
+    np.testing.assert_allclose(circle[0], circle[-1], atol=1e-4)
+
+
+def test_markings_beyond_the_horizon_are_clipped_out(tmp_path):
+    # A camera standing at x = 50 on the pitch looks towards x = 105: the
+    # left half lies behind it and must not appear mirrored into the frame.
+    to_frame = np.array([[160, 100, -11400], [40, 0, -1700], [1, 0, -50.0]])
+    clip = _calibrated(tmp_path, "horizon", [np.linalg.inv(to_frame)])
+
+    (sample,) = Dataset.from_clips(clip, train=1, valid=0, task="lines")["train"]
+    names = set(sample.annotations.lines)
+    left_only = {
+        m.value for m in MARKINGS if "left" in m.value
+    }  # all lie at x <= 20.15 < 50
+    assert not (names & left_only)
+    assert PitchMarking.SIDE_LINE_RIGHT.value in names
+
+
+def test_a_frame_without_calibration_is_left_out(tmp_path):
+    clip = _calibrated(tmp_path, "gap", broadcast_homographies(3, FRAME, seed=0))
+    frames = list(clip.frames)
+    frames[1] = replace(frames[1], homography=None)
+    clip = replace(clip, frames=tuple(frames))
+
+    dataset = Dataset.from_clips(clip, train=1, valid=0, task="lines")
+
+    assert [s.image_path.name for s in dataset] == ["000000.png", "000002.png"]
+
+
+def test_every_frame_of_a_calibrated_clip_lands_in_one_split(tmp_path):
+    clips = [
+        _calibrated(tmp_path, f"views-{i}", broadcast_homographies(2, FRAME, seed=i))
+        for i in range(5)
+    ]
+
+    dataset = Dataset.from_clips(clips, train=0.6, valid=0.2, test=0.2, task="lines")
+
+    clips_per_split = {
+        split: {_clip_of(s, clips).name for s in dataset[split]}
+        for split in dataset.split_names
+    }
+    assert {s: len(c) for s, c in clips_per_split.items()} == {
+        "train": 3,
+        "valid": 1,
+        "test": 1,
+    }
+    assert {s: len(dataset[s]) for s in dataset.split_names} == {
+        "train": 6,
+        "valid": 2,
+        "test": 2,
+    }
+
+
+def test_a_clip_without_calibration_truth_is_refused_by_name(tmp_path):
+    clip = _clip(tmp_path, "SNMOT-001")  # boxes, no calibration
+
+    with pytest.raises(ValueError, match="SNMOT-001.*calibration"):
+        Dataset.from_clips(clip, task="lines")
+
+
+def test_lines_dataset_from_clips_cannot_export_to_yolo_or_coco(tmp_path):
+    clip = _calibrated(tmp_path, "views", broadcast_homographies(2, FRAME, seed=0))
+    dataset = Dataset.from_clips(clip, train=1, valid=0, task=Task.LINES)
+
+    for layout in ("to_yolo", "to_coco"):
+        with pytest.raises(ValueError, match="no (YOLO|COCO) layout"):
+            getattr(dataset, layout)(tmp_path / layout)

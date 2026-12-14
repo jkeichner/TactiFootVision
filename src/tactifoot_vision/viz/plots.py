@@ -17,7 +17,7 @@ import numpy as np
 import pandas as pd
 
 from tactifoot_vision.data.dataset import Dataset, Sample
-from tactifoot_vision.enums import ObjectKind, Role, Split
+from tactifoot_vision.enums import ObjectKind, Role, Split, Task
 from tactifoot_vision.evaluation.metrics import DetectionMetrics
 from tactifoot_vision.pipeline.result import NO_TEAM, PipelineResult
 from tactifoot_vision.pitch.pitch import SoccerPitch, pitch_markings
@@ -221,10 +221,16 @@ def show_samples(
                 sample.read_image(), sample.annotations, dataset.class_names
             )
         )
-        titles.append(
-            f"{_short(sample.image_path.stem)} · {len(sample.annotations)} objects"
-        )
-    return _with_class_legend(show(images, titles, cols=cols), dataset.class_names)
+        if dataset.task is Task.LINES:
+            count = len(sample.annotations.lines or {})
+            label = f"{count} marking{'s' * (count != 1)}"
+        else:
+            label = f"{len(sample.annotations)} objects"
+        titles.append(f"{_short(sample.image_path.stem)} · {label}")
+    fig = show(images, titles, cols=cols)
+    if dataset.task is Task.LINES:
+        return fig
+    return _with_class_legend(fig, dataset.class_names)
 
 
 def show_augmentations(

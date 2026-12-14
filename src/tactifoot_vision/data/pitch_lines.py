@@ -20,6 +20,9 @@ whose line fit is consistent and that look from the main side (7,585) or
 along the pitch (731), and none of the xG study's held-out games: the
 training set of the package's line network (``pitch_lines_v2.csv`` beside
 this module, each image's view). Other splits and GSR are not filtered.
+With ``rule="none"``, the table is not consulted and every Calibration image
+gets ``PitchView.MAIN`` (so views along the pitch are not tagged for the
+across-pitch horizontal flip).
 
 :func:`render_line_targets` turns a sample's lines into the heatmaps the
 line network learns: per marking, ``exp(-d^2 / 2 sigma^2)`` of the distance
@@ -64,6 +67,9 @@ def load_pitch_lines(
     """
     if calibration is None and gamestate is None:
         raise ValueError("Give a SoccerNet Calibration folder, a GSR folder, or both")
+    for label, root in (("calibration", calibration), ("gamestate", gamestate)):
+        if root is not None and not Path(root).is_dir():
+            raise FileNotFoundError(f"{label} folder not found: {root}")
     rule = LineRule.parse(rule, "rule")
     if not 0 <= interpolated_weight <= 1:
         raise ValueError(

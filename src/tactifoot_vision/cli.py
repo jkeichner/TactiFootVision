@@ -235,9 +235,10 @@ def _parameters(function: Callable[..., Any], exclude: Iterable[str]) -> list[Fi
 def _add_flags(parser: argparse.ArgumentParser, fields: Iterable[Field]) -> list[str]:
     """Add one ``--kebab-name`` flag per field; return their names.
 
-    The type comes from the annotation (``X | None`` becomes ``X``; ``bool``
-    gives ``--flag/--no-flag``; any other non-scalar type takes a YAML value
-    such as ``[a, b]``) and the help shows the package default.
+    The type comes from the annotation (``X | None`` becomes ``X``;
+    ``str | Path`` becomes ``Path``; ``bool`` gives ``--flag/--no-flag``; any
+    other non-scalar type takes a YAML value such as ``[a, b]``) and the help
+    shows the package default.
     """
     names = []
     for name, annotation, default, description in fields:
@@ -271,6 +272,8 @@ def _unwrap_optional(annotation: Any) -> Any:
             return args[0]
         if all(isinstance(a, type) and issubclass(a, str) for a in args):
             return str  # an enum or its string (ADR 0004): the flag's text as it is
+        if set(args) == {str, Path}:
+            return Path
     return annotation
 
 

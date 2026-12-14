@@ -16,7 +16,16 @@ from tactifoot_vision.data._files import clipped_box
 from tactifoot_vision.data.annotations import Annotations, Task
 from tactifoot_vision.data.labelled_clip import LabelledClip, Truth
 from tactifoot_vision.data.video import sequence_images
-from tactifoot_vision.enums import DetectionKey, LinkMode, ObjectKind, Role, Split
+from tactifoot_vision.enums import (
+    DetectionKey,
+    LinkMode,
+    ObjectKind,
+    PitchMarking,
+    PitchView,
+    Role,
+    Split,
+)
+from tactifoot_vision.pitch.markings import GEOMETRY, MARKINGS, Marking
 
 logger = logging.getLogger(__name__)
 
@@ -26,6 +35,8 @@ _CLIP_CLASSES = tuple(
 )
 # OpenCV's image-sequence reader only finds a first image numbered 0 to 4.
 _LAST_FIRST_IMAGE = 4
+# Pitch-arc sampling step in metres when projecting markings into a frame.
+_ARC_STEP_M = 0.25
 
 
 @dataclass(frozen=True)
@@ -104,30 +115,49 @@ class Dataset:
         valid: float = 0.2,
         test: float = 0.0,
         seed: int = 0,
+        task: Task | str = Task.DETECT,
     ) -> "Dataset":
-        """Detection dataset of the frames of labelled clips, split per clip.
+        """Detection or pitch-line dataset of the frames of labelled clips, split per clip.
 
         The fractions count clips, not frames, and are rounded as in
         :meth:`resplit`: every frame of a clip lands in the clip's split, so
-        adjacent frames never sit on both sides of a split. Each frame with a
-        box becomes a sample whose image is that frame's file of the clip's
-        image sequence, referenced in place; a frame without one is left
-        out, since a clip cannot tell an empty frame from an unlabelled one.
-        The images must be one per frame, numbered without a gap, the
+        adjacent frames never sit on both sides of a split. Each labelled
+        frame becomes a sample whose image is that frame's file of the
+        clip's image sequence, referenced in place.
+
+        ``task="detect"`` labels the clips' box truth. A frame without a box
+        is left out, since a clip cannot tell an empty frame from an
+        unlabelled one.
+
+        ``task="lines"`` labels the clips' calibration truth: each calibrated
+        frame's visible pitch markings (the 20 :class:`~tactifoot_vision.enums.PitchMarking`
+        segments and arcs) are projected into frame pixels through the inverse
+        of its frame -> pitch homography (in default 105 x 68 m pitch units),
+        clipped to the visible side of the horizon and to the frame, with
+        ``weight=1.0`` and ``view="main"``. A frame without calibration or
+        without any visible marking is left out; a clip without calibration
+        truth is refused.
+
+        For both tasks the images must be one per frame, numbered without a gap, the
         lowest-numbered being frame 0 as :class:`VideoReader` reads them; its
         number must be 0 to 4, the first numbers OpenCV looks for. The
         SoccerNet readers number from 1 (image ``n`` is frame ``n - 1``), so
         a SoccerNet folder that also holds an image 0 is refused rather than
-        read one frame off. Boxes are clipped to the image. A clip without a
-        boxed frame still takes a clip's share of its split, with a warning. Classes are ``player``,
-        ``goalkeeper``, ``referee`` and ``ball``. A clip without box truth or
-        with another class, one read from a video file (its frames have no
-        file of their own; extract them first), a missing or extra image and
-        the same clip passed twice are ``ValueError``, as is no clip at all.
+        read one frame off; :func:`synthetic_pitch_clip` writes such a
+        sequence when given a pattern. Detection boxes are clipped to the
+        image. A clip without a labelled frame still takes a clip's share of its
+        split, with a warning. Detection classes are ``player``,
+        ``goalkeeper``, ``referee`` and ``ball``; pitch-line classes are the
+        20 :class:`~tactifoot_vision.enums.PitchMarking` names. A clip without
+        the task's truth, one with another detection class, one read from a
+        video file (its frames have no file of their own; extract them first),
+        a missing or extra image and the same clip passed twice are
+        ``ValueError``, as is no clip at all.
         """
+        task = Task.parse(task, "task")
         clips = [clips] if isinstance(clips, LabelledClip) else list(clips)
         if not clips:
-            raise ValueError("A detection dataset from clips needs at least one clip")
+            raise ValueError("A dataset from clips needs at least one clip")
         seen: set[Path] = set()
         for clip in clips:
             # Resolved, so one sequence reached by two paths is caught too.
@@ -138,22 +168,28 @@ class Dataset:
                     "frames could land in two splits"
                 )
             seen.add(images)
-        pairs = [(clip, _clip_samples(clip)) for clip in clips]
+        make_samples = _clip_samples if task is Task.DETECT else _line_samples
+        pairs = [(clip, make_samples(clip)) for clip in clips]
         for clip, samples in pairs:
             if not samples:
                 logger.warning(
-                    "Clip %s has no frame with a box; it makes no sample but "
+                    "Clip %s has no frame with %s; it makes no sample but "
                     "still counts as a clip in the split fractions",
                     clip.name,
+                    "a box" if task is Task.DETECT else "visible pitch lines",
                 )
-        splits = _split_by_fractions(pairs, train, valid, test, seed)
+        splits = {
+            split: [sample for _, samples in members for sample in samples]
+            for split, members in _split_by_fractions(
+                pairs, train, valid, test, seed
+            ).items()
+        }
+        if task is Task.DETECT:
+            return cls(task=task, class_names=list(_CLIP_CLASSES), splits=splits)
         return cls(
-            task=Task.DETECT,
-            class_names=list(_CLIP_CLASSES),
-            splits={
-                split: [sample for _, samples in members for sample in samples]
-                for split, members in splits.items()
-            },
+            task=task,
+            class_names=[m.value for m in MARKINGS],
+            splits=splits,
         )
 
     # ------------------------------------------------------------------- access
@@ -325,6 +361,140 @@ def _clip_samples(clip: LabelledClip) -> list[Sample]:
             annotations = Annotations(np.array(boxes), class_ids)
             samples.append(Sample(image, clip.width, clip.height, annotations))
     return samples
+
+
+def _line_samples(clip: LabelledClip) -> list[Sample]:
+    """One ``lines`` sample per calibrated frame of ``clip`` showing at least one marking."""
+    if Truth.CALIBRATION not in clip.truth:
+        raise ValueError(
+            f"Clip {clip.name} has no {Truth.CALIBRATION.value} truth, so it makes "
+            "no pitch line samples"
+        )
+    frame_size = (clip.width, clip.height)
+    samples = []
+    for frame, image in zip(clip.frames, _frame_images(clip), strict=True):
+        if frame.homography is None:
+            continue
+        lines = _frame_lines(frame.homography, frame_size)
+        if not lines:
+            continue
+        annotations = Annotations(
+            np.zeros((0, 4)), np.zeros(0), lines=lines, weight=1.0, view=PitchView.MAIN
+        )
+        samples.append(Sample(image, clip.width, clip.height, annotations))
+    return samples
+
+
+def _frame_lines(
+    homography: np.ndarray, frame_size: tuple[int, int]
+) -> dict[str, np.ndarray]:
+    """Visible pitch markings in frame pixels for a frame -> standard-pitch ``homography``."""
+    width, height = frame_size
+    to_frame = np.linalg.inv(homography)
+    centre = homography @ np.array([width / 2, height / 2, 1.0])
+    if abs(centre[2]) < 1e-12 * np.abs(homography).max():
+        return {}
+    centre_pitch = centre[:2] / centre[2]
+    # w of a pitch point in the frame, positive on the frame centre's side of the horizon.
+    w = to_frame[2] * np.sign(to_frame[2] @ np.append(centre_pitch, 1.0))
+    margin = 1e-6 * (w @ np.append(centre_pitch, 1.0))
+    lines: dict[str, np.ndarray] = {}
+    for marking in GEOMETRY:
+        if marking.kind == "line":
+            clipped = _clip_segment(
+                marking.start, marking.end, w[0], w[1], w[2] - margin
+            )
+            if clipped is None:
+                continue
+            pts = np.vstack(clipped)
+            proj = np.column_stack([pts, np.ones(2)]) @ to_frame.T
+            q = proj[:, :2] / proj[:, 2:]
+            seg = (q[0], q[1])
+            for nx, ny, c in ((1, 0, 0), (-1, 0, width), (0, 1, 0), (0, -1, height)):
+                seg = _clip_segment(seg[0], seg[1], nx, ny, c)
+                if seg is None:
+                    break
+            if seg is not None and np.hypot(*(seg[1] - seg[0])) >= 1.0:
+                lines[marking.name.value] = np.vstack(seg).astype(np.float32)
+        else:
+            arc = _visible_arc(marking, to_frame, w, margin, width, height)
+            if arc is not None:
+                lines[marking.name.value] = arc
+    return lines
+
+
+def _clip_segment(
+    a: np.ndarray, b: np.ndarray, nx: float, ny: float, c: float
+) -> tuple[np.ndarray, np.ndarray] | None:
+    """Clip the segment ``a -> b`` to the half-plane ``nx*x + ny*y + c >= 0``."""
+    va = float(nx * a[0] + ny * a[1] + c)
+    vb = float(nx * b[0] + ny * b[1] + c)
+    if va < 0 and vb < 0:
+        return None
+    if va < 0:
+        a = a + (va / (va - vb)) * (b - a)
+    elif vb < 0:
+        b = a + (va / (va - vb)) * (b - a)
+    return a, b
+
+
+def _arc_points(marking: Marking) -> np.ndarray:
+    """Ordered points every ``_ARC_STEP_M`` along a pitch circle or penalty arc."""
+    if marking.name is PitchMarking.CIRCLE_CENTRAL:
+        n = max(16, int(round(2 * np.pi * marking.radius / _ARC_STEP_M)))
+        angles = np.linspace(0.0, 2 * np.pi, n, endpoint=False)
+    else:
+        # Penalty arc: the part of the 9.15 m circle outside the 16.5 m penalty box.
+        half = float(np.arccos((16.5 - 11.0) / marking.radius))
+        n = max(8, int(round(2 * half * marking.radius / _ARC_STEP_M)) + 1)
+        if marking.name is PitchMarking.CIRCLE_LEFT:
+            angles = np.linspace(-half, half, n)
+        else:
+            angles = np.linspace(np.pi - half, np.pi + half, n)
+    return marking.centre + marking.radius * np.column_stack(
+        [np.cos(angles), np.sin(angles)]
+    )
+
+
+def _visible_arc(
+    marking: Marking,
+    to_frame: np.ndarray,
+    w: np.ndarray,
+    margin: float,
+    width: int,
+    height: int,
+) -> np.ndarray | None:
+    """Longest visible polyline of a circle or penalty arc inside the frame."""
+    pts = _arc_points(marking)
+    in_front = (pts @ w[:2] + w[2]) >= margin
+    if not in_front.any():
+        return None
+    proj = np.column_stack([pts, np.ones(len(pts))]) @ to_frame.T
+    denom = np.where(in_front, proj[:, 2], 1.0)
+    xy = proj[:, :2] / denom[:, None]
+    inside = (
+        in_front
+        & (xy[:, 0] >= 0)
+        & (xy[:, 0] <= width)
+        & (xy[:, 1] >= 0)
+        & (xy[:, 1] <= height)
+    )
+    if not inside.any():
+        return None
+    if marking.name is PitchMarking.CIRCLE_CENTRAL:
+        if inside.all():
+            return np.vstack([xy, xy[:1]]).astype(np.float32)
+        # Rotate so an out-of-frame point comes first and a single visible arc
+        # crossing angle 0 stays one contiguous run.
+        shift = int(np.flatnonzero(~inside)[0])
+        xy = np.roll(xy, -shift, axis=0)
+        inside = np.roll(inside, -shift)
+    idx = np.flatnonzero(inside)
+    runs = np.split(idx, np.flatnonzero(np.diff(idx) > 1) + 1)
+    best = max(runs, key=len)
+    if len(best) < 2:
+        return None
+    return xy[best].astype(np.float32)
 
 
 def _frame_images(clip: LabelledClip) -> list[Path]:

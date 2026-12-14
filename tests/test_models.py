@@ -1,9 +1,11 @@
 """Model backends: registry, class-name mapping, output conversion and (with -m model) real weights."""
 
+import inspect
 import json
 import logging
 import subprocess
 import sys
+import typing
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -14,6 +16,7 @@ import pytest
 import supervision as sv
 
 import tactifoot_vision as tv
+from tactifoot_vision.enums import ModelType
 from tactifoot_vision.models import (
     MODELS,
     RFDETRDetector,
@@ -499,6 +502,27 @@ def test_bad_backend_options_fail_before_the_run_folder_exists(
     assert not (tmp_path / "runs").exists()
 
 
+def test_train_and_load_model_take_a_model_type_member(tmp_path, monkeypatch):
+    # Typed with the enum, so an editor offers the backends (backlog 08).
+    for function, parameter in ((tv.load_model, "name"), (tv.train, "model")):
+        annotation = inspect.signature(function).parameters[parameter].annotation
+        assert ModelType in typing.get_args(annotation), function.__name__
+
+    def train(self, dataset, config, run_dir):
+        return TrainResult(self.name, "best.pt", run_dir, pd.DataFrame(), {})
+
+    monkeypatch.setattr(YOLODetector, "_load", lambda self, weights: None)
+    monkeypatch.setattr(YOLODetector, "_train", train)
+    assert isinstance(tv.load_model(ModelType.YOLO, device="cpu"), YOLODetector)
+    run = tv.train(
+        ModelType.YOLO,
+        _tiny_dataset(tmp_path),
+        output_dir=tmp_path / "runs",
+        device="cpu",
+    )
+    assert run.model_type == "yolo" and run.run_dir.parent == tmp_path / "runs"
+
+
 # ---------------------------------------------------- per-class confidence
 # (class, confidence) of what a detector finds in the image, best first
 FOUND = [("player", 0.6), ("player", 0.1), ("ball", 0.1), ("ball", 0.03)]
@@ -808,6 +832,56 @@ def test_train_yolo_for_one_epoch(football, detector_weights, tmp_path, monkeypa
     model = result.load(conf=0.05)
     assert model.class_names == FOOTBALL_CLASSES
     assert isinstance(model(football.read("valid", 0)[0]), sv.Detections)
+
+
+@pytest.mark.model
+def test_lines_model_learns_pitch_lines_from_synthetic_broadcast_views(
+    tmp_path, monkeypatch
+):
+    # Open data only: the notebooks train their pitch line model this way.
+    # About a minute on a GPU, starting from an ImageNet-pretrained ResNet-18.
+    monkeypatch.chdir(tmp_path)
+    size = (640, 360)
+    clips = [
+        tv.data.synthetic_pitch_clip(
+            tmp_path / "clips" / f"views-{seed}" / "%06d.jpg",
+            tv.data.broadcast_homographies(40, size, seed=seed),
+            size,
+            line_width=0.25,
+            noise=4,
+            occluders=3,
+            seed=seed,
+        )
+        for seed in range(15)
+    ]
+    dataset = tv.Dataset.from_clips(
+        clips, train=0.66, valid=0.17, test=0.17, task=tv.enums.Task.LINES
+    )
+    assert {s: len(dataset[s]) for s in dataset.split_names} == {
+        "train": 400,
+        "valid": 80,
+        "test": 120,
+    }
+    test_dirs = {s.image_path.parent.resolve() for s in dataset["test"]}
+    test_clips = [c for c in clips if c.video_path.parent.resolve() in test_dirs]
+
+    result = tv.train(
+        tv.enums.ModelType.LINES,
+        dataset,
+        epochs=20,
+        batch_size=16,
+        imgsz=640,
+        workers=2,
+        output_dir=tmp_path / "runs",
+    )
+    # Held-out clips of independent views: single-frame evaluation (no temporal filter).
+    metrics = tv.evaluation.evaluate_lines(
+        result.load(), test_clips, smooth=False, estimator={"temporal_filter": None}
+    )
+
+    assert metrics.num_frames == 120
+    assert metrics.availability > 0.7
+    assert metrics.median_error_m < 2.0
 
 
 @pytest.mark.model
