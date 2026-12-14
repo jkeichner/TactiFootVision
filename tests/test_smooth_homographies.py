@@ -206,6 +206,40 @@ def test_a_result_without_fits_comes_back_unchanged_with_a_warning(caplog):
         np.testing.assert_array_equal(got.homography, want.homography)
 
 
+def test_no_op_smoothing_preserves_undistorted_pitch_xy(caplog):
+    """A static fisheye result has no fits and undistorted pitch_xy: smooth_homographies must not reproject it."""
+    fixed = _pan(1)[0]
+    result = _result([fixed] * 4, fits=False)
+    for frame in result:
+        # Distinct from raw frame_to_pitch(..., fixed), as an undistorted fisheye pipeline produces.
+        frame.detections.data["pitch_xy"] = frame.detections.data["pitch_xy"] + 3.5
+        frame.ball.data["pitch_xy"] = frame.ball.data["pitch_xy"] + 3.5
+        frame.ball_candidates.data["pitch_xy"] = (
+            frame.ball_candidates.data["pitch_xy"] + 3.5
+        )
+    before = [
+        (
+            f.pitch_xy.copy(),
+            f.ball_xy.copy(),
+            f.ball_candidates.data["pitch_xy"].copy(),
+        )
+        for f in result
+    ]
+
+    with caplog.at_level(logging.WARNING):
+        smoothed = smooth_homographies(result)
+
+    assert smoothed is not result
+    assert "no per-frame fits" in caplog.text
+    for got, (people_xy, ball_xy, cand_xy) in zip(smoothed, before, strict=True):
+        np.testing.assert_array_equal(got.pitch_xy, people_xy)
+        np.testing.assert_array_equal(got.ball_xy, ball_xy)
+        np.testing.assert_array_equal(got.ball_candidates.data["pitch_xy"], cand_xy)
+    # Mutating the returned copy leaves the original untouched.
+    smoothed.frames[0].detections.data["pitch_xy"][0, 0] = -999.0
+    np.testing.assert_array_equal(result.frames[0].pitch_xy, before[0][0])
+
+
 @pytest.mark.parametrize("name", ["track_ball", "join_tracks", "assign_roles"])
 def test_warns_when_a_post_process_that_reads_positions_ran_before_it(name, caplog):
     result = _result(_pan(10))

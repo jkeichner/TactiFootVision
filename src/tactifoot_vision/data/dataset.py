@@ -25,7 +25,7 @@ from tactifoot_vision.enums import (
     Role,
     Split,
 )
-from tactifoot_vision.pitch.markings import GEOMETRY, MARKINGS, Marking
+from tactifoot_vision.pitch.markings import GEOMETRY, INDEX, MARKINGS, Marking
 
 logger = logging.getLogger(__name__)
 
@@ -133,10 +133,12 @@ class Dataset:
         frame's visible pitch markings (the 20 :class:`~tactifoot_vision.enums.PitchMarking`
         segments and arcs) are projected into frame pixels through the inverse
         of its frame -> pitch homography (in default 105 x 68 m pitch units),
-        clipped to the visible side of the horizon and to the frame, with
-        ``weight=1.0`` and ``view="main"``. A frame without calibration or
-        without any visible marking is left out; a clip without calibration
-        truth is refused.
+        clipped to the visible side of the horizon and to the frame (circles
+        and penalty arcs keep points in a padded box around the frame so
+        disjoint visible arcs stay intact when rasterised), with ``weight=1.0``
+        and ``view="main"`` (assuming main-side camera views). A frame without
+        calibration or without any visible marking is left out; a clip without
+        calibration truth is refused.
 
         For both tasks the images must be one per frame, numbered without a gap, the
         lowest-numbered being frame 0 as :class:`VideoReader` reads them; its
@@ -444,8 +446,14 @@ def _arc_points(marking: Marking) -> np.ndarray:
         n = max(16, int(round(2 * np.pi * marking.radius / _ARC_STEP_M)))
         angles = np.linspace(0.0, 2 * np.pi, n, endpoint=False)
     else:
-        # Penalty arc: the part of the 9.15 m circle outside the 16.5 m penalty box.
-        half = float(np.arccos((16.5 - 11.0) / marking.radius))
+        # Penalty arc: the part of the circle outside its penalty box edge.
+        box_marking = (
+            PitchMarking.BIG_RECT_LEFT_MAIN
+            if marking.name is PitchMarking.CIRCLE_LEFT
+            else PitchMarking.BIG_RECT_RIGHT_MAIN
+        )
+        box_x = float(GEOMETRY[INDEX[box_marking]].start[0])
+        half = float(np.arccos(abs(box_x - float(marking.centre[0])) / marking.radius))
         n = max(8, int(round(2 * half * marking.radius / _ARC_STEP_M)) + 1)
         if marking.name is PitchMarking.CIRCLE_LEFT:
             angles = np.linspace(-half, half, n)
@@ -464,7 +472,12 @@ def _visible_arc(
     width: int,
     height: int,
 ) -> np.ndarray | None:
-    """Longest visible polyline of a circle or penalty arc inside the frame."""
+    """Projected polyline of a circle or penalty arc when any part lies inside the frame.
+
+    Keeping points in a padded box around the frame (in front of the horizon)
+    preserves every disjoint visible arc and exact frame-edge crossings when
+    ``cv2.polylines`` draws the marking, without chords across the frame.
+    """
     pts = _arc_points(marking)
     in_front = (pts @ w[:2] + w[2]) >= margin
     if not in_front.any():
@@ -481,18 +494,25 @@ def _visible_arc(
     )
     if not inside.any():
         return None
+    pad_x, pad_y = 4 * width, 4 * height
+    kept = (
+        in_front
+        & (xy[:, 0] >= -pad_x)
+        & (xy[:, 0] <= width + pad_x)
+        & (xy[:, 1] >= -pad_y)
+        & (xy[:, 1] <= height + pad_y)
+    )
     if marking.name is PitchMarking.CIRCLE_CENTRAL:
-        if inside.all():
+        if kept.all():
             return np.vstack([xy, xy[:1]]).astype(np.float32)
-        # Rotate so an out-of-frame point comes first and a single visible arc
-        # crossing angle 0 stays one contiguous run.
-        shift = int(np.flatnonzero(~inside)[0])
+        shift = int(np.flatnonzero(~kept)[0])
         xy = np.roll(xy, -shift, axis=0)
+        kept = np.roll(kept, -shift)
         inside = np.roll(inside, -shift)
-    idx = np.flatnonzero(inside)
+    idx = np.flatnonzero(kept)
     runs = np.split(idx, np.flatnonzero(np.diff(idx) > 1) + 1)
-    best = max(runs, key=len)
-    if len(best) < 2:
+    best = max(runs, key=lambda r: int(inside[r].sum()))
+    if len(best) < 2 or not inside[best].any():
         return None
     return xy[best].astype(np.float32)
 

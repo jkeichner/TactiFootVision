@@ -258,8 +258,7 @@ class _TrainingBar:
             self._bar.update(1)
 
     def epoch_end(self, trainer: Any) -> None:
-        # The box metric: a detection run reports mAP50(B); a run of another
-        # Ultralytics task adds its own after it (masks, keypoints), not shown.
+        # The box metric: a detection run reports mAP50(B).
         metrics = trainer.metrics or {}
         if "metrics/mAP50(B)" in metrics:
             self._map50 = f"{metrics['metrics/mAP50(B)']:.3f}"

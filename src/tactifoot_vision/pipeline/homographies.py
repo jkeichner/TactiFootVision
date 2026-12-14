@@ -8,6 +8,7 @@ pass backward. Each frame then uses the frames on both sides of it, and no
 segment crosses a cut (ADR 0002, ADR 0005).
 """
 
+import copy
 import dataclasses
 import logging
 
@@ -106,7 +107,7 @@ def smooth_homographies(
             "The result's homographies were made without a temporal filter: "
             "no pass to run, the per-frame homographies are kept"
         )
-        return reproject(result, [f.homography for f in result.frames])
+        return copy.deepcopy(result)
     config = dataclasses.replace(recorded or _DEFAULTS, **given)
     rate_hz = config.rate_hz
     times = np.array([f.timestamp for f in result.frames], dtype=float)
@@ -126,7 +127,7 @@ def smooth_homographies(
         logger.warning(
             "The result holds no per-frame fits (homography_fit): nothing to smooth"
         )
-        return reproject(result, [f.homography for f in result.frames])
+        return copy.deepcopy(result)
     to_pitch = standard_to_pitch(result.pitch)
     to_standard = np.linalg.inv(to_pitch)
     kalman = HomographyFilter(result.frame_size, config)

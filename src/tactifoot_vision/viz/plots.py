@@ -245,6 +245,11 @@ def show_augmentations(
     ``transform`` is called as ``transform(image, annotations, rng)`` with an
     ``np.random.Generator`` seeded from ``seed``.
     """
+    if dataset.task is Task.LINES:
+        raise ValueError(
+            "show_augmentations is for detection datasets, not pitch lines "
+            "(the lines backend augments itself)"
+        )
     samples = _split_samples(dataset, split)
     rng = np.random.default_rng(seed)
     images, titles = [], []

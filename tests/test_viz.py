@@ -1998,3 +1998,23 @@ def test_render_video_releases_the_writer_once_and_keeps_only_a_full_video(
             )  # fmt: skip
         assert not output.exists()
     assert _CountingWriter.releases == 1
+
+
+def test_show_augmentations_refuses_lines_datasets(tmp_path: Path) -> None:
+    image_path = tmp_path / "pitch.png"
+    cv2.imwrite(str(image_path), _frame())
+    sample = Sample(
+        image_path,
+        W,
+        H,
+        Annotations(
+            [],
+            [],
+            lines={
+                "Middle line": np.array([[10.0, 20.0], [80.0, 60.0]], dtype=np.float32)
+            },
+        ),
+    )
+    dataset = Dataset(Task.LINES, ["Middle line"], {"train": [sample]})
+    with pytest.raises(ValueError, match="lines"):
+        viz.show_augmentations(dataset, tv.augment.HorizontalFlip(p=1))

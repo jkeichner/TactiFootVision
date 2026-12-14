@@ -252,18 +252,17 @@ print(f"{len(points)} line points across {len(set(points.marking.tolist()))} mar
 """)
     nb.md("""
 `HomographyEstimator.update(points, frame_size)` fits one homography to all
-confident line points and steadies it with a Kalman filter over video. These
-25 views are independent frames rather than a continuous pan, so
-`temporal_filter=None` scores single-frame fits. In the frame, the pitch
-lines projected through the fitted homography (white) should lie on the
-painted ones, with inlier line points in orange and outliers in red.
+confident line points and steadies it with a Kalman filter over video. In the
+frame, the pitch lines projected through the fitted homography (white) should
+lie on the painted ones, with inlier line points in orange and outliers in red.
 """)
     nb.code("""
-estimator = tv.pitch.HomographyEstimator(pitch, temporal_filter=None)
+estimator = tv.pitch.HomographyEstimator(pitch)
 fitted = estimator.update(points, size)
 print(estimator.fit)
 frame_check = tv.pipeline.FrameResult(
     0, 0.0, sv.Detections.empty(), sv.Detections.empty(),
+    ball_candidates=sv.Detections.empty(),
     homography=fitted, line_points=points, homography_fit=estimator.fit,
 )
 check = tv.viz.FrameAnnotator(pitch=pitch, draw_boxes=False, draw_labels=False, draw_line_points=True).annotate(
@@ -499,11 +498,7 @@ filter's segments. On real broadcast footage the same pipeline takes a line
 model trained on SoccerNet's line labels.
 """)
     nb.code("""
-moving = tv.Pipeline(detector=detector, line_model=line_model, homography=estimator)
-moving_run = moving.run(held_out.video_path, progress=False)
-homography_metrics = tv.evaluation.evaluate_homography(moving_run, held_out)
-
-# Whole-video RTS pass on a continuous 10-frame clip (same view with noise).
+# Moving-camera pipeline + whole-video RTS pass on a continuous 10-frame clip (same view with noise).
 steady = tv.data.synthetic_pitch_clip(
     OUT / "pitch_views" / "steady.mp4",
     [held_out.frames[0].homography] * 10,
@@ -512,11 +507,16 @@ steady = tv.data.synthetic_pitch_clip(
     noise=4,
     seed=101,
 )
-causal = tv.Pipeline(detector=detector, line_model=line_model).run(steady.video_path, progress=False)
+moving = tv.Pipeline(detector=detector, line_model=line_model)
+causal = moving.run(steady.video_path, progress=False)
 smoothed = tv.pipeline.smooth_homographies(causal)
 print("steady clip jitter (m): causal", round(tv.evaluation.evaluate_homography(causal, steady).jitter_m, 3),
       "-> smoothed", round(tv.evaluation.evaluate_homography(smoothed, steady).jitter_m, 3))
 
+# Independent held-out views: reset the estimator before every frame.
+homography_metrics = tv.evaluation.evaluate_lines(
+    line_model, held_out, smooth=False, independent_frames=True
+)
 pd.Series(homography_metrics.as_dict()).drop("truth").astype(float).round(3).to_frame("held-out views")
 """)
 

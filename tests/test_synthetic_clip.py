@@ -347,6 +347,42 @@ def test_evaluate_lines_refuses_truncated_image_sequence(tmp_path):
         evaluate_lines(_PerfectLines([f.homography for f in clip]), clip)
 
 
+def test_evaluate_lines_independent_frames_resets_before_every_frame(
+    tmp_path, monkeypatch
+):
+    """On independent frames a valid fit followed by an empty prediction must not be held or seed the next frame."""
+    from tactifoot_vision.evaluation import evaluate_lines
+    from tactifoot_vision.pitch import LinePoints
+
+    cameras = [_camera(0), _camera(5), _camera(10)]
+    clip = synthetic_pitch_clip(tmp_path / "seq" / "%06d.png", cameras, FRAME)
+
+    class _DropMiddle(_PerfectLines):
+        def predict(self, image):
+            index = self.seen
+            points = super().predict(image)
+            return LinePoints.empty() if index == 1 else points
+
+    # Without independent_frames, the estimator holds frame 0's matrix across frame 1.
+    held = evaluate_lines(_DropMiddle(cameras), clip, smooth=False)
+    assert held.availability == 1.0
+
+    # With independent_frames, the estimator resets before every frame: no hold and no previous seed.
+    seen_last: list[bool] = []
+    real_update = HomographyEstimator.update
+
+    def spy_update(self, points, frame_size):
+        seen_last.append(self._last is None)
+        return real_update(self, points, frame_size)
+
+    monkeypatch.setattr(HomographyEstimator, "update", spy_update)
+    independent = evaluate_lines(
+        _DropMiddle(cameras), clip, smooth=False, independent_frames=True
+    )
+    assert independent.availability == pytest.approx(2 / 3)
+    assert seen_last == [True, True, True]
+
+
 def test_an_image_sequence_path_writes_one_image_per_frame_from_0(tmp_path):
     # Frames with a file of their own, so a dataset can reference them in place.
     cameras = [_camera(pan) for pan in (0, 1, 2)]

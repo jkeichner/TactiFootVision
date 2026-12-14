@@ -455,12 +455,60 @@ def test_a_calibrated_clip_becomes_pitch_line_samples(tmp_path):
         for name, pts in annotations.lines.items():
             assert pts.dtype == np.float32 and pts.ndim == 2 and pts.shape[1] == 2
             assert len(pts) >= 2
-            assert ((pts >= -1e-4) & (pts <= (FRAME[0] + 1e-4, FRAME[1] + 1e-4))).all()
+            assert np.isfinite(pts).all()
+            inside = (
+                (pts[:, 0] >= -1e-4)
+                & (pts[:, 0] <= FRAME[0] + 1e-4)
+                & (pts[:, 1] >= -1e-4)
+                & (pts[:, 1] <= FRAME[1] + 1e-4)
+            )
+            if name.startswith("Circle"):
+                assert inside.any()
+            else:
+                assert inside.all()
             pitch_xy = frame_to_pitch(pts, homography)
             idx = np.full(len(pts), INDEX[PitchMarking(name)], dtype=int)
             assert marking_distance(idx, pitch_xy).max() < 0.05
         targets = render_line_targets(annotations.lines, (80, 45), stride=4)
         assert targets.shape == (20, 45, 80) and targets.max() > 0.5
+
+
+def test_a_split_circle_keeps_every_visible_arc_for_target_rendering(tmp_path):
+    # Two cases where the centre circle leaves the frame and re-enters it:
+    # a broadcast view from the notebook recipe and a close-up across the middle.
+    broadcast = broadcast_homographies(40, (640, 360), seed=1)[32]
+    closeup = cv2.getPerspectiveTransform(
+        np.float32([[0, 0], [320, 0], [320, 180], [0, 180]]),
+        np.float32([[42.5, 28.5], [62.5, 28.5], [62.5, 39.5], [42.5, 39.5]]),
+    )
+    for tag, homography, size in (
+        ("broadcast", broadcast, (640, 360)),
+        ("closeup", closeup, (320, 180)),
+    ):
+        clip = synthetic_pitch_clip(tmp_path / tag / "%06d.png", [homography], size)
+        (sample,) = Dataset.from_clips(clip, train=1, valid=0, task=Task.LINES)["train"]
+        pts = sample.annotations.lines[PitchMarking.CIRCLE_CENTRAL.value]
+        inside = (
+            (pts[:, 0] >= 0)
+            & (pts[:, 0] <= size[0])
+            & (pts[:, 1] >= 0)
+            & (pts[:, 1] <= size[1])
+        )
+        idx = np.flatnonzero(inside)
+        runs = np.split(idx, np.flatnonzero(np.diff(idx) > 1) + 1)
+        assert len(runs) >= 2
+        grid = (size[0] // 4, size[1] // 4)
+        channel = render_line_targets(sample.annotations.lines, grid, stride=4)[
+            INDEX[PitchMarking.CIRCLE_CENTRAL]
+        ]
+        for run in runs:
+            mid = pts[run[len(run) // 2]]
+            gx, gy = int(round(mid[0] / 4)), int(round(mid[1] / 4))
+            patch = channel[max(0, gy - 1) : gy + 2, max(0, gx - 1) : gx + 2]
+            assert patch.max() > 0.9, (tag, mid)
+        if tag == "closeup":
+            # No stray chord across the centre of the close-up.
+            assert channel[grid[1] // 2, grid[0] // 2] == 0.0
 
 
 def test_a_wide_view_clips_straight_lines_and_keeps_the_centre_circle(tmp_path):

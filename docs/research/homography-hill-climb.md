@@ -237,11 +237,10 @@ The tested tree is the local branch `feature/pitch-line-homography` at `e8b0326`
 **Byte-identical to `e8b0326`:**
 - `src/tactifoot_vision/pitch/fit.py`, `pitch/markings.py`, `pitch/temporal.py`, `pitch/homography.py`: the joint fit, the markings, the Kalman filter, its RTS pass and `HomographyEstimator`;
 - `src/tactifoot_vision/models/_line_net.py`: the line network;
-- `src/tactifoot_vision/data/pitch_lines_v2.csv`: the label rule table;
-- `src/tactifoot_vision/pipeline/homographies.py`: `frame_homography` and `smooth_homographies`.
+- `src/tactifoot_vision/data/pitch_lines_v2.csv`: the label rule table.
 
 **Changes beyond `e8b0326` (none touch the line network, fit or temporal filter):**
-- **Review guards from #54:** `evaluation/lines.py` uses `clip.fps` and rejects truncated reads; `data/pitch_lines.py` raises `FileNotFoundError` for missing roots; `cli.py` parses `str | Path` flags as `Path`; `models/lines.py` documents `spawn` workers and checkpoint trust.
+- **Review guards from #54 and #55:** `evaluation/lines.py` uses `clip.fps`, rejects truncated reads, and adds `independent_frames` for non-sequential clips; `data/pitch_lines.py` raises `FileNotFoundError` for missing roots; `cli.py` parses `str | Path` flags as `Path`; `models/lines.py` documents `spawn` workers and checkpoint trust; `pipeline/homographies.py` returns a deep copy instead of reprojecting when `smooth_homographies` has nothing to smooth (preserving undistorted `pitch_xy` on fixed fisheye runs); `augment/geometric.py` and `viz/plots.py` (`show_augmentations`) reject `Task.LINES`.
 - **Colab notebooks & clip datasets (#53 reconciled here):** `Dataset.from_clips(..., task=Task.LINES)` projects pitch markings from calibrated clips (replacing `task="pose"`), `broadcast_homographies` and `synthetic_pitch_clip` image sequences stay on `master`, `viz/plots.py` labels `Task.LINES` counts in `show_samples`, `examples/` and `README.md` use `tv.enums` members, and the six Colab-ready notebooks under `notebooks/` are rebuilt for the line model.
 - **Documentation and figures:** this document and `docs/media/homography/`, ADR 0005, `docs/ARCHITECTURE.md` and `README.md`.
 - **The frozen rows** were last rerun on valid and calib-valid at `a57c7ad`, with the same line network, fit and temporal filter (`experiments/homography_joint/results/compare_runs_*_f6_a57c7ad.json` on the research branch). They equal their frozen records on both tracks, on every frame.

@@ -106,6 +106,17 @@ def test_flip_twice_is_identity():
     assert_same_annotations(annotations, box_annotations())
 
 
+@pytest.mark.parametrize("transform", [HorizontalFlip(p=1), RandomAffine(p=1)])
+def test_geometric_transforms_refuse_pitch_line_annotations(transform):
+    lines = Annotations(
+        [],
+        [],
+        lines={"Middle line": np.array([[10.0, 20.0], [50.0, 60.0]], dtype=np.float32)},
+    )
+    with pytest.raises(ValueError, match="pitch line"):
+        transform(make_image(), lines)
+
+
 def test_identity_affine_keeps_image_and_annotations():
     annotations = box_annotations()
     identity = RandomAffine(degrees=0, translate=0, scale=(1, 1), p=1)

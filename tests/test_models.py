@@ -874,9 +874,9 @@ def test_lines_model_learns_pitch_lines_from_synthetic_broadcast_views(
         workers=2,
         output_dir=tmp_path / "runs",
     )
-    # Held-out clips of independent views: single-frame evaluation (no temporal filter).
+    # Held-out clips of independent views: reset the estimator before every frame.
     metrics = tv.evaluation.evaluate_lines(
-        result.load(), test_clips, smooth=False, estimator={"temporal_filter": None}
+        result.load(), test_clips, smooth=False, independent_frames=True
     )
 
     assert metrics.num_frames == 120

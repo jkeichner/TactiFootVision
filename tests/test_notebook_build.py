@@ -830,3 +830,57 @@ def test_user_code_passes_enum_members_not_vocabulary_strings(build):
         if (literals := _vocabulary_literals(source, values))
     }
     assert not found, found
+
+
+def _attr_chain(node: ast.AST) -> list[str] | None:
+    """``a.b.c`` as ``["a", "b", "c"]``, or ``None`` for anything else."""
+    parts: list[str] = []
+    while isinstance(node, ast.Attribute):
+        parts.append(node.attr)
+        node = node.value
+    if not isinstance(node, ast.Name):
+        return None
+    parts.append(node.id)
+    parts.reverse()
+    return parts
+
+
+def test_user_code_calls_match_package_signatures(build):
+    """Every direct ``tv.*(...)`` call in notebooks, examples and READMEs binds to its real signature."""
+    import inspect
+
+    import tactifoot_vision as tv
+
+    errors: list[str] = []
+    for where, source in _user_code().items():
+        for node in ast.walk(ast.parse(source)):
+            if not isinstance(node, ast.Call):
+                continue
+            chain = _attr_chain(node.func)
+            if not chain or chain[0] != "tv" or len(chain) < 2:
+                continue
+            target: object = tv
+            for part in chain[1:]:
+                if not hasattr(target, part):
+                    errors.append(
+                        f"{where} line {node.lineno}: missing {'.'.join(chain)}"
+                    )
+                    target = None
+                    break
+                target = getattr(target, part)
+            if target is None or not callable(target):
+                continue
+            if any(isinstance(a, ast.Starred) for a in node.args) or any(
+                kw.arg is None for kw in node.keywords
+            ):
+                continue
+            try:
+                inspect.signature(target).bind(
+                    *([object()] * len(node.args)),
+                    **{kw.arg: object() for kw in node.keywords if kw.arg is not None},
+                )
+            except TypeError as exc:
+                errors.append(
+                    f"{where} line {node.lineno}: {'.'.join(chain)}(...): {exc}"
+                )
+    assert not errors, errors

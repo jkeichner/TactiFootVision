@@ -22,6 +22,11 @@ class HorizontalFlip(Transform):
     def apply(
         self, image: np.ndarray, annotations: Annotations, rng: np.random.Generator
     ) -> tuple[np.ndarray, Annotations]:
+        if annotations.lines is not None:
+            raise ValueError(
+                "HorizontalFlip transforms boxes, not pitch lines "
+                "(the lines backend augments itself)"
+            )
         width = image.shape[1]
         boxes = annotations.boxes.copy()
         boxes[:, [0, 2]] = width - annotations.boxes[:, [2, 0]]
@@ -78,6 +83,11 @@ class RandomAffine(Transform):
     def apply(
         self, image: np.ndarray, annotations: Annotations, rng: np.random.Generator
     ) -> tuple[np.ndarray, Annotations]:
+        if annotations.lines is not None:
+            raise ValueError(
+                "RandomAffine transforms boxes, not pitch lines "
+                "(the lines backend augments itself)"
+            )
         height, width = image.shape[:2]
         matrix = self._sample_matrix(width, height, rng)
         # Labels use continuous coordinates (pixel i spans [i, i+1]) while cv2

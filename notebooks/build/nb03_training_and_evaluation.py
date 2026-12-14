@@ -141,9 +141,10 @@ log instead).
 """)
     nb.code(DEMO_DETECTOR, live_log=True)
     nb.md("""
-A `TrainResult` holds the best checkpoint, the run folder, the per-epoch
-history and the validation metrics of the best checkpoint. Metric keys are the
-same for every backend.
+A `TrainResult` holds the saved checkpoint (best validation checkpoint for
+detectors; final epoch checkpoint for `lines`), the run folder, the per-epoch
+history and the validation metrics (`map50_95`, `map50`, ... for detectors;
+`loss` and `valid_loss` for `lines`).
 """)
     nb.code("""
 print("weights:", os.path.relpath(training.weights))
@@ -284,13 +285,14 @@ A `lines` model has no per-image dataset metric (`evaluate` points to
 homography in metres. `evaluate_lines` runs the model and `HomographyEstimator`
 over the held-out test clips (which took no part in training) and scores the
 fitted matrices against exact calibration truth. Because these synthetic
-views are independent frames rather than a continuous pan, temporal
-filtering is turned off.
+views are independent frames rather than a continuous pan,
+`independent_frames=True` resets the estimator before every frame and skips
+whole-video smoothing.
 """)
     nb.code("""
 pitch_model = lines_run.load()
 line_metrics = tv.evaluation.evaluate_lines(
-    pitch_model, test_clips, smooth=False, estimator={"temporal_filter": None}
+    pitch_model, test_clips, smooth=False, independent_frames=True
 )
 pd.Series(line_metrics.as_dict()).drop("truth").astype(float).round(3).to_frame("held-out test clips")
 """)
