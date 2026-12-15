@@ -31,11 +31,11 @@ if importlib.util.find_spec("tactifoot_vision") is None:  # e.g. a fresh Colab r
 # package their first cell installs; `master` may be ahead of it. A release
 # moves it to its own tag (never an rc).
 RELEASE_TAG = "v0.3.0"
-_COLAB_BASE = "https://colab.research.google.com/github/RedHot099/TactiFootVision/blob"
+_COLAB_BASE = "https://colab.research.google.com/github/jkeichner/TactiFootVision/blob"
 _COLAB_BADGE = "https://colab.research.google.com/assets/colab-badge.svg"
 
 # Links from one notebook to another, or to the docs, open them on GitHub.
-REPO_URL = "https://github.com/RedHot099/TactiFootVision/blob/master"
+REPO_URL = "https://github.com/jkeichner/TactiFootVision/blob/master"
 
 # The small pitch line dataset the notebooks share, rendered in seconds on
 # a CPU: four clips of eight random broadcast views of the synthetic pitch,
