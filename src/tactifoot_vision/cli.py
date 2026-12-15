@@ -235,9 +235,10 @@ def _parameters(function: Callable[..., Any], exclude: Iterable[str]) -> list[Fi
 def _add_flags(parser: argparse.ArgumentParser, fields: Iterable[Field]) -> list[str]:
     """Add one ``--kebab-name`` flag per field; return their names.
 
-    The type comes from the annotation (``X | None`` becomes ``X``; ``bool``
-    gives ``--flag/--no-flag``; any other non-scalar type takes a YAML value
-    such as ``[a, b]``) and the help shows the package default.
+    The type comes from the annotation (``X | None`` becomes ``X``;
+    ``str | Path`` becomes ``Path``; ``bool`` gives ``--flag/--no-flag``; any
+    other non-scalar type takes a YAML value such as ``[a, b]``) and the help
+    shows the package default.
     """
     names = []
     for name, annotation, default, description in fields:

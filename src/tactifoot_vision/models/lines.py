@@ -4,7 +4,7 @@ For every :class:`~tactifoot_vision.enums.PitchMarking` (17 straight lines,
 3 circle arcs) the network predicts a heatmap of the marking's visible part;
 :meth:`PitchLineModel.predict` decodes it into points along each marking
 (:class:`~tactifoot_vision.pitch.fit.LinePoints`), which
-:class:`~tactifoot_vision.pitch.LineHomographyEstimator` fits the camera to.
+:class:`~tactifoot_vision.pitch.HomographyEstimator` fits the camera to.
 The architecture and decoder are in ``_line_net`` (torch, loaded only when
 a model is created).
 
@@ -40,6 +40,8 @@ logger = logging.getLogger(__name__)
 # their defaults take these values.
 DEFAULT_LR = 6e-4
 DEFAULT_WEIGHT_DECAY = 1e-4
+# 2: targets rasterized inside unpadded image bounds (zero letterbox margin).
+TARGET_VERSION = 2
 _OPTIONS = ("weight_decay", "stop")
 
 
@@ -171,6 +173,7 @@ class PitchLineModel(Model):
             "epochs": config.epochs, "batch_size": config.batch_size, "lr": lr,
             "weight_decay": weight_decay, "seed": config.seed, "workers": config.workers,
             "spec": asdict(self.spec), "pretrained": self.pretrained, "start_weights": _str(self.weights),
+            "target_version": TARGET_VERSION,
         }  # fmt: skip
         index = _sample_index({Split.TRAIN: train, Split.VALID: valid})
         data = {

@@ -37,15 +37,14 @@ _COLAB_BADGE = "https://colab.research.google.com/assets/colab-badge.svg"
 # Links from one notebook to another, or to the docs, open them on GitHub.
 REPO_URL = "https://github.com/RedHot099/TactiFootVision/blob/master"
 
-# The small pitch keypoint dataset the notebooks share, rendered in seconds on
+# The small pitch line dataset the notebooks share, rendered in seconds on
 # a CPU: four clips of eight random broadcast views of the synthetic pitch,
-# split per clip. Defines `size` (the frame size) and `pitch_data`; needs
-# `Task` from `tactifoot_vision.enums`.
+# split per clip. Defines `size`, `clips` and `pitch_data`; needs `Task`
+# from `tactifoot_vision.enums`.
 SYNTHETIC_PITCH_DATASET = """
 size = (640, 360)
 clips = [
     tv.data.synthetic_pitch_clip(
-        # File names differ between clips, so an export keeps them.
         OUT / "pitch_views" / f"clip{seed}" / f"clip{seed}_%06d.jpg",
         tv.data.broadcast_homographies(8, size, seed=seed),
         size,
@@ -54,17 +53,15 @@ clips = [
     )
     for seed in range(4)
 ]
-pitch_data = tv.data.Dataset.from_clips(clips, train=0.75, valid=0.25, task=Task.POSE)
+pitch_data = tv.data.Dataset.from_clips(clips, train=0.75, valid=0.25, task=Task.LINES)
 """
 
-# The pitch keypoint set a short `yolo_pose` run learns from within minutes on
-# a T4: fifteen clips of 40 broadcast views with noise and occluding boxes,
-# split per clip into 400 training, 80 validation and 120 test frames. Of the
-# recipes tried in the lab (1116-154213), this one learns the landmarks (PCK
-# 0.80 at 5%) where six clips of views zoomed in further reached 0.06. The
-# model test
-# `test_yolo_pose_learns_pitch_keypoints_from_synthetic_broadcast_views` trains
-# on the same recipe. Defines `size` and `pitch_data`; needs `Task`.
+# The pitch line set a short `lines` run learns from within a minute on a GPU:
+# fifteen clips of 40 broadcast views with noise and occluding boxes, split per
+# clip into 400 training, 80 validation and 120 test frames. The model test
+# `test_lines_model_learns_pitch_lines_from_synthetic_broadcast_views` trains
+# on the same recipe. Defines `size`, `clips`, `pitch_data` and `test_clips`;
+# needs `Split` and `Task`.
 PITCH_TRAINING_DATASET = """
 size = (640, 360)
 clips = [
@@ -79,7 +76,9 @@ clips = [
     )
     for seed in range(15)
 ]
-pitch_data = tv.data.Dataset.from_clips(clips, train=0.66, valid=0.17, test=0.17, task=Task.POSE)
+pitch_data = tv.data.Dataset.from_clips(clips, train=0.66, valid=0.17, test=0.17, task=Task.LINES)
+test_dirs = {s.image_path.parent.resolve() for s in pitch_data[Split.TEST]}
+test_clips = [c for c in clips if c.video_path.parent.resolve() in test_dirs]
 """
 
 # The demo detector, trained the same way wherever a notebook needs one. Of

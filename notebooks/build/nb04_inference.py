@@ -15,9 +15,8 @@ from common import (
 
 from tactifoot_vision.data.demo import ATTRIBUTION as DEMO_ATTRIBUTION
 
-# Epochs of the pitch keypoint model: fewer than 03's 30, to keep the
-# notebook near ten minutes on a T4.
-PITCH_EPOCHS = 40
+# Epochs of the pitch line model: keeps training under a minute on a GPU.
+PITCH_EPOCHS = 20
 
 
 def notebook() -> Notebook:
@@ -29,7 +28,7 @@ def notebook() -> Notebook:
 
 The inference modules turn match video into data:
 
-1. **Models** (`tv.models`) detect people and the ball, and find pitch landmarks.
+1. **Models** (`tv.models`) detect people and the ball, and find pitch markings.
 2. **Pitch geometry** (`tv.pitch`) maps frame pixels to pitch metres.
 3. **Trackers** (`tv.tracking`) give each person an id that lasts across frames.
 4. **Teams** (`tv.teams`) split players into teams by kit, without labels.
@@ -42,7 +41,7 @@ It runs on open data, the same from a checkout and on Google Colab: the
 SoccerTrack v2 demo match from `tv.data.download_demo` (about 300 MB,
 CC BY 4.0), on which a player detector trains for a few minutes as in the
 [overview]({REPO_URL}/notebooks/00_overview.ipynb), and pitch views rendered
-by the package, on which a short pitch keypoint model trains. Both are
+by the package, on which a short pitch-line model trains. Both are
 demonstrations of the interface, not models for real matches. **On Colab**,
 pick a GPU first (Runtime, Change runtime type, T4 GPU); the notebook then
 takes about ten minutes. The RF-DETR and SAM2 cells run only where those
@@ -72,7 +71,7 @@ import pandas as pd
 import supervision as sv
 
 import tactifoot_vision as tv
-from tactifoot_vision.enums import DetectionKey, EmbedderType, ModelType, ObjectKind, Resize, Role, Split, Task, TrackerType
+from tactifoot_vision.enums import DetectionKey, EmbedderType, ModelType, ObjectKind, Role, Split, Task, TrackerType
 """
     )
 
@@ -203,20 +202,22 @@ tv.show(undistorted, width=16)
 """)
 
     nb.md(f"""
-### Moving cameras: a pitch keypoint model
+### Moving cameras: a pitch line model
 
 Broadcast footage pans and zooms, so no single matrix serves a whole match
-and there is no calibration file. There a pose model finds the 32 landmarks
-in every frame, and `HomographyEstimator` fits that frame's homography to
-them. The model here learns from pitch views the package renders, as in
+and there is no calibration file. There a `lines` model finds points along
+the 20 painted pitch markings in every frame, and `HomographyEstimator` fits
+one homography to all of them (steadied by a Kalman filter over video). The
+model here learns from pitch views the package renders, as in
 [03_training_and_evaluation]({REPO_URL}/notebooks/03_training_and_evaluation.ipynb):
 `broadcast_homographies` draws random views of a main broadcast camera,
 `synthetic_pitch_clip` renders the markings through them with noise and
-player-sized boxes in front of the lines, and `Dataset.from_clips(...,
-task="pose")` projects the landmarks into every frame. Rendering takes
-seconds on a CPU, and {PITCH_EPOCHS} epochs of training a couple of minutes on a
-T4. This model only knows rendered pitches: one for real footage needs real
-labelled frames, which the synthetic pitch does not replace.
+player-sized boxes in front of the lines, and
+`Dataset.from_clips(..., task=Task.LINES)` projects every visible marking
+into frame pixels. Rendering takes seconds on a CPU, and {PITCH_EPOCHS}
+epochs of training under a minute on a GPU. This model only knows rendered
+pitches: one for real footage trains on SoccerNet's line labels
+(`tv.load_pitch_lines`).
 """)
     nb.code(f"""
 {PITCH_TRAINING_DATASET.strip()}
@@ -224,36 +225,18 @@ print(pitch_data)
 """)
     nb.code(
         f"""
-pose_run = tv.train(ModelType.YOLO_POSE, pitch_data, weights="yolov8n-pose.pt", epochs={PITCH_EPOCHS}, batch_size=16,
-                    mosaic=0.0, output_dir=OUT / "runs", name="pitch_pose", exist_ok=True)
+lines_run = tv.train(ModelType.LINES, pitch_data, epochs={PITCH_EPOCHS}, batch_size=16,
+                     output_dir=OUT / "runs", name="pitch_lines", exist_ok=True)
 """,
         live_log=True,
     )
     nb.md("""
-How a frame becomes the model's input matters to a pose model: `resize`
-`"letterbox"` (the default) pads it only to a multiple of the stride, while
-`"square"` pads it to a grey square, as Ultralytics' training does with every
-image. A model that learnt from those bands can miss the pitch without them.
-Scoring both ways on the test clip, which took no part in training, tells
-which one this model needs; the better one is kept. A low confidence
-threshold keeps the uncertain landmarks of a short run.
-""")
-    nb.code("""
-pitch_scores = {
-    resize: tv.evaluate(pose_run.load(conf=0.05, resize=resize), pitch_data, Split.TEST)
-    for resize in (Resize.LETTERBOX, Resize.SQUARE)
-}
-resize = max(pitch_scores, key=lambda name: pitch_scores[name].pck)
-pitch_model = pose_run.load(conf=0.05, resize=resize)
-print("kept:", resize)
-pd.DataFrame({name: m.as_dict() for name, m in pitch_scores.items()}).T.round(3)
-""")
-    nb.md("""
 A view the model has never seen: one frame of a new set of rendered views.
-The model returns `sv.KeyPoints`, for each pitch it finds 32 landmark
-positions with a confidence each, in the order of `SoccerPitch`'s vertices.
+The model returns `LinePoints` (each point's marking index, frame pixel and
+probability).
 """)
     nb.code("""
+line_model = lines_run.load()
 held_out = tv.data.synthetic_pitch_clip(
     OUT / "pitch_views" / "held_out" / "held_out_%06d.jpg",
     tv.data.broadcast_homographies(25, size, seed=100),
@@ -264,35 +247,27 @@ held_out = tv.data.synthetic_pitch_clip(
     seed=100,
 )
 view = tv.VideoReader(held_out.video_path).read(0)
-keypoints = pitch_model(view)
-print("xy:", keypoints.xy.shape, " confidence:", keypoints.confidence.shape)
+points = line_model(view)
+print(f"{len(points)} line points across {len(set(points.marking.tolist()))} markings")
 """)
     nb.md("""
-`HomographyEstimator.update(keypoints)` fits the homography to the landmarks
-with a confidence of at least `min_confidence` (RANSAC; `used_indices` lists
-them) and averages the last `smoothing_window` fits to steady it over time.
-These views are independent, like camera cuts, so nothing is averaged. The
-clip knows each view's true homography, so the distance of every landmark
-the model found from where it really is can be measured in metres. In the
-frame, the landmarks projected through the fitted homography (white) should
-sit on the detected ones (orange).
+`HomographyEstimator.update(points, frame_size)` fits one homography to all
+confident line points and steadies it with a Kalman filter over video. In the
+frame, the pitch lines projected through the fitted homography (white) should
+lie on the painted ones, with inlier line points in orange and outliers in red.
 """)
     nb.code("""
-estimator = tv.pitch.HomographyEstimator(pitch, min_confidence=0.3, smoothing_window=1)
-fitted = estimator.update(keypoints)
-check = view.copy()
-if fitted is None:
-    print("No homography: fewer than four landmarks reach min_confidence in this view")
-else:
-    used = estimator.used_indices
-    found_at = tv.pitch.frame_to_pitch(keypoints.xy[0][used], held_out.frames[0].homography)
-    error = np.linalg.norm(found_at - pitch.vertices[used], axis=1)
-    print(f"{len(used)} landmarks given to RANSAC, a median {np.median(error):.2f} m from where they are")
-    for x, y in keypoints.xy[0][used]:
-        cv2.circle(check, (int(x), int(y)), 6, (0, 165, 255), -1)
-    for x, y in tv.pitch.pitch_to_frame(pitch.vertices, fitted):
-        if 0 <= x < size[0] and 0 <= y < size[1]:
-            cv2.circle(check, (int(x), int(y)), 3, (255, 255, 255), -1)
+estimator = tv.pitch.HomographyEstimator(pitch)
+fitted = estimator.update(points, size)
+print(estimator.fit)
+frame_check = tv.pipeline.FrameResult(
+    0, 0.0, sv.Detections.empty(), sv.Detections.empty(),
+    ball_candidates=sv.Detections.empty(),
+    homography=fitted, line_points=points, homography_fit=estimator.fit,
+)
+check = tv.viz.FrameAnnotator(pitch=pitch, draw_boxes=False, draw_labels=False, draw_line_points=True).annotate(
+    view, frame_check
+)
 tv.show(check, width=8)
 """)
 
@@ -364,7 +339,7 @@ pd.DataFrame({name: m.as_dict() for name, m in tracking.items()}).dropna().round
 if has_sam2:
     last = sam2_run[-1]
     print(f"{len(last.masks)} masks in the last frame, {sum(c.size for c in last.masks.crops) / 1e3:.0f} kB")
-    masks_view = tv.viz.FrameAnnotator(draw_masks=True, draw_pitch_lines=False, draw_keypoints=False).annotate(
+    masks_view = tv.viz.FrameAnnotator(draw_masks=True, draw_pitch_lines=False, draw_line_points=False).annotate(
         video.read(last.index), last)
     display(tv.show(masks_view[window], width=10))
 """)
@@ -416,7 +391,7 @@ fits the team classifier on its own crops, so one pipeline can process
 several matches; `refit_teams=False` keeps a classifier that is already
 fitted. Every part is an object you pass in; a tracker can also be given by
 name. The demo camera does not move, so `fixed_homography` and
-`undistortion` take its calibration, as above, and no keypoint model runs.
+`undistortion` take its calibration, as above, and no line model runs.
 """)
     nb.code("""
 pipeline = tv.Pipeline(
@@ -432,7 +407,7 @@ print(len(result), "frames,", len(result.track_ids), "tracks,", f"{result.fps:.0
     nb.md("""
 A `PipelineResult` is a list of `FrameResult`s. Each holds the tracked people
 as `sv.Detections` with `pitch_xy` and `team_id` attached, the ball as
-`sv.Detections` with `pitch_xy` (the ball has no team), the pitch keypoints
+`sv.Detections` with `pitch_xy` (the ball has no team), the pitch line points
 (none here, with a fixed homography) and the homography.
 """)
     nb.code("""
@@ -512,18 +487,37 @@ print("frames with a ball carrier:", int(carriers["track_id"].notna().sum()), "|
 
 Components are plain objects, so changing one is a change of argument:
 `tracker=sam2_tracker` above swapped the tracker, and leaving out
-`team_classifier` skips the teams. For a moving camera, `keypoint_model` and
-`homography` take the place of `fixed_homography` and `undistortion`: the
-pitch model finds each frame's landmarks and the estimator fits that frame's
-homography. Run on the held-out rendered views, whose true homographies are
-known, `evaluate_homography` measures how far from the truth the pipeline
-puts pitch points, in metres. On real broadcast footage the same pipeline
-takes a pitch model trained on real labelled frames.
+`team_classifier` skips the teams. For a moving camera, `line_model` takes the
+place of `fixed_homography` and `undistortion`: the pipeline builds a
+`HomographyEstimator`, finds points along each frame's painted markings and
+fits a homography per frame. On the continuous 10-frame `steady` clip below,
+the whole-video `smooth_homographies` pass runs an RTS smoother over the causal
+filter's segments and `evaluate_homography` measures the jitter reduction in
+metres; on the 25 independent `held_out` views, `evaluate_lines(...,
+independent_frames=True)` resets the estimator before every frame and scores
+each view against its exact calibration truth. On real broadcast footage the
+same pipeline takes a line model trained on SoccerNet's line labels.
 """)
     nb.code("""
-moving = tv.Pipeline(detector=detector, keypoint_model=pitch_model, homography=estimator)
-moving_run = moving.run(held_out.video_path, progress=False)
-homography_metrics = tv.evaluation.evaluate_homography(moving_run, held_out)
+# Moving-camera pipeline + whole-video RTS pass on a continuous 10-frame clip (same view with noise).
+steady = tv.data.synthetic_pitch_clip(
+    OUT / "pitch_views" / "steady.mp4",
+    [held_out.frames[0].homography] * 10,
+    size,
+    line_width=0.25,
+    noise=4,
+    seed=101,
+)
+moving = tv.Pipeline(detector=detector, line_model=line_model)
+causal = moving.run(steady.video_path, progress=False)
+smoothed = tv.pipeline.smooth_homographies(causal)
+print("steady clip jitter (m): causal", round(tv.evaluation.evaluate_homography(causal, steady).jitter_m, 3),
+      "-> smoothed", round(tv.evaluation.evaluate_homography(smoothed, steady).jitter_m, 3))
+
+# Independent held-out views: reset the estimator before every frame.
+homography_metrics = tv.evaluation.evaluate_lines(
+    line_model, held_out, independent_frames=True
+)
 pd.Series(homography_metrics.as_dict()).drop("truth").astype(float).round(3).to_frame("held-out views")
 """)
 
@@ -532,6 +526,6 @@ pd.Series(homography_metrics.as_dict()).drop("truth").astype(float).round(3).to_
 
 {DEMO_ATTRIBUTION}
 
-The pitch keypoint frames are rendered by `tactifoot_vision`.
+The pitch line frames are rendered by `tactifoot_vision`.
 """)
     return nb

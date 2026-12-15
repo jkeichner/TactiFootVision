@@ -121,6 +121,14 @@ ADR 0005, "Numbers"; records in `experiments/homography_bench/results/<row>/{val
 
 ![SNGS-123, 8 s, before and after](../media/homography/stability_heldout.webp)
 
+**The default pipeline on the example video** (`examples/06_cli.sh`'s clip, 1,499 frames; no truth, so no numbers). Before is the code of `master` at `9c9deee` with the keypoint weights, the settings that example used there and its whole-video smoothing; after is the line estimator with the P-final weights and the RTS pass. Detector, tracker and render settings are the same. Each run is drawn by its own renderer, so the line style differs.
+
+![The default pipeline at 15, 30 and 45 s, before above after](../media/homography/default_pipeline_demo.jpg)
+
+*The moments at 25 %, 50 % and 75 % of the clip. At 15 s the keypoint estimator's matrix is grossly wrong and the radar is unusable.*
+
+![The default pipeline, 8 s from the middle, before and after](../media/homography/default_pipeline_demo.webp)
+
 ## 6. Cost
 
 Protocols `gpu-v2` and `cpu-v2`. Records: `experiments/homography_bench/results/P-final/cost_{gpu,cpu}{,_images}.json`, window r4d, and B0's records.
@@ -204,6 +212,10 @@ REPORT sections 13 to 19; `GUARD_RULE.md`.
 - **The filter was tuned at 25 fps on every frame.** It steps in physical time; only strides 2 and 5 were measured.
 - **The held-out run spent GSR test and SN-Calib test** for this line of work.
 
+![Three cases where the line estimator fails or loses](../media/homography/known_limits.jpg)
+
+*(a) The first opposite-side image of SN-Calib valid that the line estimator fits as a main view (00209; B0 returns no matrix). (b) The first SN-Calib test image along the pitch that gets no matrix (00032; B0 returns none either). (c) The GSR test frame at the 1st percentile of the per-frame difference (SNGS-135 frame 437: 0.30 m before, 0.61 m after).*
+
 ## 11. Where the records are
 
 - **Code and records:** the local branch `research/homography-final` at `1492a5af7641`, not pushed.
@@ -218,30 +230,16 @@ REPORT sections 13 to 19; `GUARD_RULE.md`.
   - **runs:** `runs/<row>/<split>/` (`run.json` gives commit and weights hash); TS-WorldCup runs in `joint/ts_worldcup/runs/`;
   - **TS-WorldCup data:** `external/ts_worldcup/`.
 
-## 12. This change and the tested code
+## 12. This branch and the tested code
 
-The tested code is the branch `feature/pitch-line-homography` at `e8b0326` (its code equals `research/homography-final` at `1492a5af7641`). It replaced the keypoint estimator in one change. Here the line estimator arrives in two:
-- **this change** adds it beside the keypoint estimator, opt-in, under its own names;
-- **the next change** makes it the default and deletes the keypoint estimator, `pitch/lines.py`, Savitzky-Golay and the pose backend. Its tree is made equal to the tested tree: `git diff e8b0326 -- src tests examples notebooks pyproject.toml uv.lock` is empty on its last commit.
+The tested tree is the local branch `feature/pitch-line-homography` at `e8b0326`, whose code paths equal those of `research/homography-final` at `1492a5af76414ba1d3f4184b57eb5c765d8727e3`.
 
-**Byte-identical to the tested code** (`git diff e8b0326 -- <path>` is empty):
-- `src/tactifoot_vision/pitch/fit.py`, `pitch/markings.py`, `pitch/temporal.py`: the joint fit, the markings, the Kalman filter and its RTS pass;
-- `src/tactifoot_vision/models/_line_net.py`: the line network;
-- `src/tactifoot_vision/data/pitch_lines_v2.csv`: the label rule table;
-- `src/tactifoot_vision/__init__.py`;
-- `tests/line_points.py`, `tests/test_pitch_fit.py`, `tests/test_enums.py`.
+**Byte-identical to `e8b0326`:**
+- `src/tactifoot_vision/pitch/fit.py`, `pitch/markings.py`, `pitch/temporal.py`, `pitch/homography.py`: the joint fit, the markings, the Kalman filter, its RTS pass and `HomographyEstimator`;
+- `src/tactifoot_vision/data/pitch_lines_v2.csv`: the label rule table.
 
-**The tested code under this change's names (plus small review guards).** These differ from `e8b0326` only in the temporary names `HomographyEstimator` -> `LineHomographyEstimator` and `smooth_homographies` -> `smooth_line_homographies`, plus small post-review input/CLI guards:
-- `src/tactifoot_vision/evaluation/lines.py` (uses `clip.fps` for image sequences and rejects truncated reads);
-- `src/tactifoot_vision/data/pitch_lines.py` (raises `FileNotFoundError` for a missing root folder);
-- `src/tactifoot_vision/cli.py` (parses `str | Path | None` flags as `Path`, not YAML);
-- `src/tactifoot_vision/models/lines.py`, the `lines` backend (docstring notes on `LineHomographyEstimator`, `spawn` workers and checkpoint trust);
-- `tests/test_temporal.py`, `tests/test_pitch_lines.py` (the `model` test name and regression tests for the guards above).
-
-**The tested code in new glue.** Under those renames, the code is the tested code; around it, the glue is new:
-- `pitch/line_homography.py` holds `HomographyFit` and `LineHomographyEstimator`. From `HomographyFit` to the end of the module it equals the tested `pitch/homography.py`. `frame_to_pitch`, `pitch_to_frame` and `visible_area` stay in `pitch/homography.py` beside the keypoint estimator.
-- `pipeline/homographies.py` holds `frame_homography`, identical, and `smooth_line_homographies`, the tested `smooth_homographies` with one docstring sentence changed, beside the Savitzky-Golay `smooth_homographies`, which warns when it is given a line-model result.
-- `Pipeline`, `FrameResult`, `PipelineResult`, the run file, the annotator, `Annotations`, `Dataset`, the enums and the registries take the tested additions beside what they had. `Pipeline` picks the line path only with a `line_model`, so a keypoint run takes the code it took before.
-- The tests of the new behaviour are the tested ones, renamed, in new files (`tests/test_line_*.py`, `tests/test_smooth_line_homographies.py`), with tests of what only this change has (both models refused, a keypoint run unchanged). The tests of the keypoint path are unchanged; `tests/conftest.py` gains the `line_weights` fixture and `tests/test_enums.py` the count and the name rule of the new vocabularies.
-
-**What was run here.** The fast suite and the linters, on a machine without a GPU, weights or data. The `model` tests, the CLI end to end, the notebooks and the frozen rows were not rerun for this change. The numbers above are those of the tested code, which the line path here runs unchanged.
+**Changes beyond `e8b0326` (none touch the line network architecture, loss, inference, fit or temporal filter):**
+- **Review guards from #54 and #55:** `evaluation/lines.py` uses `clip.fps`, rejects truncated reads, and adds `independent_frames` for non-sequential clips; `data/pitch_lines.py` raises `FileNotFoundError` for missing roots and splits NaN-separated disjoint arcs in `render_line_targets` (matched by `viz/annotate.py`); `models/_line_net.py` rasterizes training targets within the unpadded image bounds before zero-padding to `out_size` (keeping the letterbox margin at zero; `models/lines.py` bumps `recipe.target_version = 2` so resuming cannot mix old and new target layouts, and note that the frozen weights `12f1cc…` were trained under the earlier target rasterization, so a retrain from this tree is not target-identical to them); `cli.py` parses `str | Path` flags as `Path`; `models/lines.py` documents `spawn` workers and checkpoint trust; `pipeline/homographies.py` returns a deep copy instead of reprojecting when `smooth_homographies` has nothing to smooth (preserving undistorted `pitch_xy` on fixed fisheye runs); `augment/geometric.py` and `viz/plots.py` (`show_augmentations`) reject `Task.LINES`.
+- **Colab notebooks & clip datasets (#53 reconciled here):** `Dataset.from_clips(..., task=Task.LINES)` projects pitch markings from calibrated clips (replacing `task="pose"`), `broadcast_homographies` and `synthetic_pitch_clip` image sequences stay on `master`, `viz/plots.py` labels `Task.LINES` counts in `show_samples`, `examples/` and `README.md` use `tv.enums` members, and the six Colab-ready notebooks under `notebooks/` are rebuilt for the line model.
+- **Documentation and figures:** this document and `docs/media/homography/`, ADR 0005, `docs/ARCHITECTURE.md` and `README.md`.
+- **The frozen rows** were last rerun on valid and calib-valid at `a57c7ad`, with the same line network, fit and temporal filter (`experiments/homography_joint/results/compare_runs_*_f6_a57c7ad.json` on the research branch). They equal their frozen records on both tracks, on every frame.

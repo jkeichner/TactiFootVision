@@ -20,6 +20,9 @@ whose line fit is consistent and that look from the main side (7,585) or
 along the pitch (731), and none of the xG study's held-out games: the
 training set of the package's line network (``pitch_lines_v2.csv`` beside
 this module, each image's view). Other splits and GSR are not filtered.
+With ``rule="none"``, the table is not consulted and every Calibration image
+gets ``PitchView.MAIN`` (so views along the pitch are not tagged for the
+across-pitch horizontal flip).
 
 :func:`render_line_targets` turns a sample's lines into the heatmaps the
 line network learns: per marking, ``exp(-d^2 / 2 sigma^2)`` of the distance
@@ -142,6 +145,24 @@ def gamestate_lines(
     return samples
 
 
+def _polyline_runs(pts: np.ndarray) -> list[np.ndarray]:
+    """Split a ``(P, 2)`` polyline array at non-finite separator rows into runs of >= 2 points."""
+    arr = np.asarray(pts, float)
+    if arr.ndim != 2 or arr.shape[1] != 2 or len(arr) < 2:
+        return []
+    finite = np.isfinite(arr).all(axis=1)
+    if finite.all():
+        return [arr]
+    idx = np.flatnonzero(finite)
+    if not len(idx):
+        return []
+    return [
+        arr[run]
+        for run in np.split(idx, np.flatnonzero(np.diff(idx) > 1) + 1)
+        if len(run) >= 2
+    ]
+
+
 def render_line_targets(
     lines: dict[str, np.ndarray],
     out_size: tuple[int, int],
@@ -152,6 +173,8 @@ def render_line_targets(
 
     Output cell ``i`` covers input pixels ``[stride i, stride (i + 1))``, so a
     point at input pixel ``u`` sits at output coordinate ``u / stride - 0.5``.
+    Non-finite rows (``[nan, nan]``) separate disjoint visible pieces of one
+    marking so each piece is rasterized without a chord between them.
     """
     import cv2
 
@@ -163,10 +186,14 @@ def render_line_targets(
         k = INDEX.get(PitchMarking(name)) if name in _MARKINGS else None
         if k is None or len(pts) < 2:
             continue
-        o = np.asarray(pts, float) / stride - 0.5
+        polys = [
+            np.round((seg / stride - 0.5) * (1 << _SHIFT)).astype(np.int32)
+            for seg in _polyline_runs(pts)
+        ]
+        if not polys:
+            continue
         canvas = np.full((h, w), 255, np.uint8)
-        poly = np.round(o * (1 << _SHIFT)).astype(np.int32)
-        cv2.polylines(canvas, [poly], False, 0, 1, cv2.LINE_8, _SHIFT)
+        cv2.polylines(canvas, polys, False, 0, 1, cv2.LINE_8, _SHIFT)
         d = np.minimum(cv2.distanceTransform(canvas, cv2.DIST_L2, 3), 100.0)
         target[k] = np.exp(-(d**2) / (2 * sigma**2)) * (d < 4 * sigma)
     return target

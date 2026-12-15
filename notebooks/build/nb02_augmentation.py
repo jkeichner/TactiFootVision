@@ -1,6 +1,6 @@
 """02_augmentation.ipynb: `tv.augment` transforms, containers and offline augmentation."""
 
-from common import REPO_URL, SYNTHETIC_PITCH_DATASET, Notebook
+from common import REPO_URL, Notebook
 
 from tactifoot_vision.data.demo import ATTRIBUTION as DEMO_ATTRIBUTION
 
@@ -14,25 +14,23 @@ def notebook() -> Notebook:
 
 Augmentation makes more training images from the ones you have: mirrored,
 rotated, zoomed, recoloured, blurred. A transform takes and returns
-`(image, annotations)`, so boxes and pitch keypoints move with the pixels and
-the labels stay correct.
+`(image, annotations)`, so boxes move with the pixels and the labels stay
+correct.
 
-* Geometric transforms (`HorizontalFlip`, `RandomAffine`) move pixels, boxes
-  and keypoints together.
+* Geometric transforms (`HorizontalFlip`, `RandomAffine`) move pixels and
+  boxes together.
 * Photometric transforms (`ColorJitter`, `GaussianBlur`, `MotionBlur`,
   `GaussianNoise`, `JpegCompression`) change pixel values only.
 * `Compose` and `OneOf` combine them; `augment_dataset` writes augmented
   copies of a training split to disk.
 
 There is no vertical flip on purpose: broadcast footage is never upside down.
+The pitch-line model (`lines`) augments its own images and heatmaps online
+during training, so `tv.augment` is for detection datasets only.
 
 It runs on open data, the same from a checkout and on Google Colab, and
-needs no GPU:
-
-* frames with player boxes from the SoccerTrack v2 demo match of
-  `tv.data.download_demo` (about 300 MB, CC BY 4.0);
-* a small pitch keypoint dataset, rendered here from the package's synthetic
-  pitch, as in [01_data]({REPO_URL}/notebooks/01_data.ipynb).
+needs no GPU: frames with player boxes from the SoccerTrack v2 demo match of
+`tv.data.download_demo` (about 300 MB, CC BY 4.0).
 
 The demo data needs your own free Hugging Face token, as a Colab secret
 named `HF_TOKEN` (or the environment variable of that name, or a saved
@@ -55,7 +53,7 @@ import numpy as np
 
 import tactifoot_vision as tv
 from tactifoot_vision import augment as A
-from tactifoot_vision.enums import Role, Split, Task
+from tactifoot_vision.enums import Role, Split
 """
     )
 
@@ -198,146 +196,6 @@ recipe
 before_after(recipe, image, labels, windows.class_names, seeds=(0, 1, 2))
 """)
 
-    nb.md(f"""
-## Keypoints under flips and affine transforms
-
-Pitch landmarks have names: keypoint 0 is the corner at one end, keypoint 24
-the matching corner at the other end. After a mirror flip, the landmark seen
-where keypoint 0 was is really keypoint 24. `HorizontalFlip` renames keypoints
-with the dataset's `flip_idx` (new keypoint `i` is the mirrored old keypoint
-`flip_idx[i]`). A dataset loaded from YOLO files reads `flip_idx` from
-`data.yaml`; this one comes from the pitch itself.
-
-The keypoint frames are the small synthetic dataset of
-[01_data]({REPO_URL}/notebooks/01_data.ipynb): random views of a broadcast
-camera, rendered from the package's pitch model, with the pitch landmarks
-projected into every frame. A view shows only part of the pitch, so the
-examples below use the training frame with the most landmarks in view.
-""")
-    nb.code(f"""
-{SYNTHETIC_PITCH_DATASET.strip()}
-print(pitch_data)
-
-in_view = [int((s.annotations.keypoints[..., 2] > 0).sum()) for s in pitch_data[Split.TRAIN]]
-pitch_image, pitch_labels = pitch_data.read(Split.TRAIN, int(np.argmax(in_view)))
-print("landmarks in view:", max(in_view), "of", pitch_labels.num_keypoints)
-""")
-    nb.code("""
-flip = A.HorizontalFlip(p=1.0)
-before_after(flip, pitch_image, pitch_labels, pitch_data.class_names, width=12)
-""")
-    nb.md("""
-The numbers confirm it: each flipped keypoint sits at the mirrored position of
-the old keypoint `flip_idx[i]`, and its visibility moves with it.
-""")
-    nb.code("""
-width = pitch_image.shape[1]
-_, flipped = flip(pitch_image, pitch_labels, np.random.default_rng(0))
-old, new = pitch_labels.keypoints[0], flipped.keypoints[0]
-expected = old[list(pitch_labels.flip_idx)]
-print("x mirrored:  ", np.allclose(new[:, 0], width - expected[:, 0]))
-print("y unchanged: ", np.allclose(new[:, 1], expected[:, 1]))
-print("visibility:  ", np.array_equal(new[:, 2], expected[:, 2]))
-""")
-    nb.md("""
-Without `flip_idx` a flip would keep the old names on mirrored positions. The
-labels would then describe a mirror image of the pitch, which no camera can
-film, and a keypoint model trained on them would learn contradictions.
-
-A homography fitted to the labelled landmarks shows the difference: a real
-view preserves the pitch's orientation (the sign of the mapping's Jacobian
-determinant), a mirror image reverses it. A homography needs at least four
-landmarks. Annotations without `flip_idx` raise an error instead of producing
-such labels silently.
-""")
-    nb.code("""
-def mirrored(annotations, image_size):
-    \"\"\"True when the labelled landmarks only fit a mirror image of the pitch,
-    None when fewer than four are labelled.\"\"\"
-    h = tv.pitch.HomographyEstimator().update(annotations.to_keypoints())
-    if h is None:
-        return None
-    width, height = image_size
-    centre = h[2] @ [width / 2, height / 2, 1.0]
-    return bool(np.linalg.det(h) * centre < 0)
-
-
-image_size = pitch_image.shape[1::-1]
-rng = np.random.default_rng(0)
-_, renamed = flip(pitch_image, pitch_labels, rng)
-_, not_renamed = flip(pitch_image, replace(pitch_labels, flip_idx=tuple(range(32))), rng)
-_, moved = A.RandomAffine(degrees=10, translate=0.1, p=1.0)(pitch_image, pitch_labels, rng)
-print("original mirrored:              ", mirrored(pitch_labels, image_size))
-print("flip with flip_idx mirrored:    ", mirrored(renamed, image_size))
-print("flip keeping old names mirrored:", mirrored(not_renamed, image_size))
-print("affine mirrored:                ", mirrored(moved, image_size))
-
-try:
-    flip(pitch_image, replace(pitch_labels, flip_idx=None))
-except ValueError as error:
-    print("\\nwithout flip_idx:", error)
-""")
-    nb.md("""
-The same check runs over a whole dataset, so a labelling error cannot slip into
-training unnoticed. Every image of every split with at least four landmarks in
-view is tested.
-""")
-    nb.code("""
-checked = {
-    (split, sample.image_path.name): mirrored(sample.annotations, (sample.width, sample.height))
-    for split in pitch_data.split_names
-    for sample in pitch_data[split]
-}
-fitted = {key: result for key, result in checked.items() if result is not None}
-print(f"images with four or more landmarks: {len(fitted)} of {len(checked)}")
-print(f"images mirrored: {sum(fitted.values())} of {len(fitted)}")
-print([key for key, result in fitted.items() if result])
-""")
-    nb.md("""
-None is flagged: the dataset's labels all describe a real view of the pitch. To
-see what a flagged image looks like, the next cell builds a mirrored labelling
-in memory from one sample. A mirrored labelling flips every labelled keypoint
-from the top touchline to the bottom one, not just one pair: 13 and 16 swap,
-and so do 14 and 15, 17 and 20, and so on. The points stay where they are in
-the image and only their names change.
-""")
-    nb.code("""
-pitch = tv.pitch.SoccerPitch()
-touchline_mirror = [  # the vertex at the same place on the opposite touchline
-    int(np.argmin(np.linalg.norm(pitch.vertices - [x, pitch.width - y], axis=1)))
-    for x, y in pitch.vertices
-]
-print("swapped pairs:", [(i, j) for i, j in enumerate(touchline_mirror) if i < j])
-
-wrong_keypoints = np.zeros_like(pitch_labels.keypoints)
-wrong_keypoints[:, touchline_mirror] = pitch_labels.keypoints
-wrong_labels = replace(pitch_labels, keypoints=wrong_keypoints)
-print("sample mirrored:       ", mirrored(pitch_labels, image_size))
-print("mirrored copy mirrored:", mirrored(wrong_labels, image_size))
-
-tv.show(
-    [
-        tv.viz.draw_annotations(pitch_image, pitch_labels),
-        tv.viz.draw_annotations(pitch_image, wrong_labels),
-    ],
-    ["sample labels", "same points, names flipped top to bottom"],
-    cols=2,
-    width=12,
-)
-""")
-    nb.md("""
-`RandomAffine` moves keypoints with the same matrix as the pixels. Keypoints
-that leave the image become "not labelled" (visibility 0) instead of pointing
-outside it.
-""")
-    nb.code("""
-strong = A.RandomAffine(degrees=10, translate=0.25, scale=(1.2, 1.4), p=1.0)
-_, zoomed = strong(pitch_image, pitch_labels, np.random.default_rng(1))
-print("labelled keypoints before:", int((pitch_labels.keypoints[..., 2] > 0).sum()),
-      " after:", int((zoomed.keypoints[..., 2] > 0).sum()))
-before_after(strong, pitch_image, pitch_labels, pitch_data.class_names, seeds=(1,), width=12)
-""")
-
     nb.md("""
 ## Augmenting a dataset
 
@@ -378,7 +236,5 @@ tv.viz.show_samples(augmented.with_split(Split.TRAIN, augmented[Split.TRAIN][ori
 
 {DEMO_ATTRIBUTION} In this notebook the frames are also cut to windows and
 augmented.
-
-The pitch keypoint frames are rendered by `tactifoot_vision`.
 """)
     return nb
