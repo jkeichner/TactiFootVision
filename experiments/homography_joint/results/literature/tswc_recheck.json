@@ -1,0 +1,27 @@
+{
+ "row": "P-final",
+ "commit": "1492a5af76414ba1d3f4184b57eb5c765d8727e3",
+ "saved_run_commit": "26f3d259a96d725aded6bd234f522bd20bc40529",
+ "max_abs_difference": {
+  "left/2014_Match_Highlights1_clip_00007-1": {
+   "causal": 0.0,
+   "final": 0.0
+  },
+  "left/2014_Match_Highlights6_clip_00002-2": {
+   "causal": 0.0,
+   "final": 0.0
+  },
+  "right/2014_Match_Highlights1_clip_00015-1": {
+   "causal": 0.0,
+   "final": 0.0
+  },
+  "right/2014_video15-1": {
+   "causal": 0.0,
+   "final": 0.0
+  },
+  "right/2018_Match_Highlights5_clip_00016-1": {
+   "causal": 0.0,
+   "final": 0.0
+  }
+ }
+}

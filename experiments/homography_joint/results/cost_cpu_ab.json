@@ -1,0 +1,73 @@
+{
+ "note": "Diagnostic, not a cost record: cost_joint.py --device cpu --runs 2, interleaved P-final / P-final-gweights twice, on ff868df (frozen behaviour), 2026-11-16 07:47-08:10 after the GPU work; written to /mnt/storage/tactifoot_research/homography_bench/joint/cost_ab.",
+ "runs": [
+  {
+   "method": "P-final",
+   "round": 1,
+   "p50_ms": [
+    122.4,
+    121.3
+   ],
+   "line_net_ms": [
+    117.7,
+    117.4
+   ],
+   "solver_ms": [
+    4.56,
+    4.48
+   ],
+   "max_background_load_1min": 0.77
+  },
+  {
+   "method": "P-final-gweights",
+   "round": 1,
+   "p50_ms": [
+    125.3,
+    119.8
+   ],
+   "line_net_ms": [
+    116.6,
+    115.5
+   ],
+   "solver_ms": [
+    4.05,
+    4.66
+   ],
+   "max_background_load_1min": 2.89
+  },
+  {
+   "method": "P-final",
+   "round": 2,
+   "p50_ms": [
+    124.4,
+    124.7
+   ],
+   "line_net_ms": [
+    120.4,
+    121.0
+   ],
+   "solver_ms": [
+    4.51,
+    4.54
+   ],
+   "max_background_load_1min": 3.08
+  },
+  {
+   "method": "P-final-gweights",
+   "round": 2,
+   "p50_ms": [
+    118.5,
+    108.3
+   ],
+   "line_net_ms": [
+    112.6,
+    104.9
+   ],
+   "solver_ms": [
+    4.16,
+    3.95
+   ],
+   "max_background_load_1min": 3.62
+  }
+ ]
+}

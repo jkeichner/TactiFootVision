@@ -1,0 +1,510 @@
+{
+ "method": "P-lines",
+ "device": "gpu",
+ "mode": "single images (SN-Calib valid, one frame each)",
+ "images": [
+  "01467",
+  "00263",
+  "02693",
+  "01765",
+  "00700",
+  "02572",
+  "02984",
+  "01157",
+  "01359",
+  "02702",
+  "02297",
+  "01849",
+  "01723",
+  "01951",
+  "01233",
+  "02372",
+  "02642",
+  "00296",
+  "02672",
+  "00626",
+  "02765",
+  "02054",
+  "03043",
+  "02587",
+  "00531",
+  "01447",
+  "02514",
+  "00680",
+  "00097",
+  "00181",
+  "00155",
+  "01121",
+  "01704",
+  "00523",
+  "00458",
+  "03180",
+  "00433",
+  "02153",
+  "00297",
+  "02432",
+  "01421",
+  "03146",
+  "02405",
+  "00512",
+  "00104",
+  "00642",
+  "00053",
+  "01791",
+  "00483",
+  "02967",
+  "00585",
+  "00943",
+  "01903",
+  "03079",
+  "01568",
+  "00092",
+  "03099",
+  "02681",
+  "02977",
+  "00061",
+  "01730",
+  "00002",
+  "01695",
+  "03013",
+  "01463",
+  "03038",
+  "01703",
+  "01428",
+  "00078",
+  "00222",
+  "00022",
+  "01456",
+  "01383",
+  "01546",
+  "01433",
+  "02866",
+  "02936",
+  "01592",
+  "01014",
+  "02264",
+  "00688",
+  "00768",
+  "02009",
+  "00539",
+  "00611",
+  "02820",
+  "00924",
+  "02806",
+  "00529",
+  "02760",
+  "02298",
+  "00462",
+  "00873",
+  "02771",
+  "00096",
+  "01800",
+  "00753",
+  "01283",
+  "00898",
+  "01215",
+  "02180",
+  "00868",
+  "01622",
+  "02489",
+  "01355",
+  "00681",
+  "03049",
+  "00685",
+  "02918",
+  "02324",
+  "00280",
+  "01881",
+  "00196",
+  "00374",
+  "02828",
+  "01652",
+  "02508",
+  "02823",
+  "00643",
+  "03156",
+  "01998",
+  "01151",
+  "01062",
+  "02110",
+  "01490",
+  "01005",
+  "00621",
+  "03054",
+  "02326",
+  "00249",
+  "01571",
+  "02645",
+  "01588",
+  "02723",
+  "02204",
+  "01317",
+  "02315",
+  "02089",
+  "01982",
+  "02082",
+  "01741",
+  "02390",
+  "00607",
+  "02181",
+  "01188",
+  "02831",
+  "02763",
+  "02990",
+  "00735",
+  "02562",
+  "01217",
+  "00705",
+  "02430",
+  "00843",
+  "00056",
+  "00555",
+  "03111",
+  "00467",
+  "02069",
+  "00238",
+  "01412",
+  "00300",
+  "00306",
+  "02395",
+  "02503",
+  "01836",
+  "03091",
+  "03014",
+  "02163",
+  "02713",
+  "01143",
+  "00717",
+  "01555",
+  "02061",
+  "02682",
+  "00484",
+  "01089",
+  "02051",
+  "02290",
+  "01550",
+  "00216",
+  "01823",
+  "01985",
+  "02737",
+  "02277",
+  "00814",
+  "00047",
+  "01486",
+  "02919",
+  "01107",
+  "02744",
+  "01973",
+  "01079",
+  "00387",
+  "00451",
+  "00960",
+  "01078",
+  "01446",
+  "02067",
+  "02568"
+ ],
+ "warmup": 50,
+ "commit": "a617c4f14ed863acc5068f61bb3c3903e5005058",
+ "gpu_name": "NVIDIA GeForce RTX 4070 Ti SUPER",
+ "summary": {
+  "p50": 36.231862504791934,
+  "p95": 59.82726669826659,
+  "p99": 67.46523438574512,
+  "mean": 37.45703430045978,
+  "lowest_p50": 36.040505503478926,
+  "highest_p50": 36.56296600092901,
+  "stage_mean_ms": {
+   "network": 0.0,
+   "ransac": 0.0,
+   "masks": 0.0,
+   "refinement": 0.0,
+   "smoothing": 0.0,
+   "line_net": 2.9739885998424143,
+   "solver": 34.211745025604614,
+   "other": 0.27130067501275335
+  },
+  "vram_gb": 0.243269632,
+  "startup_s": 0.8180680920049781,
+  "load_before_1min": 0.70556640625,
+  "own_threads": 0.997210310446686,
+  "own_threads_source": "process CPU time over wall time, per run",
+  "max_background_load_1min": 0.70556640625
+ },
+ "threads": {
+  "protocol": "gpu-v2",
+  "torch_intra_op": 4,
+  "torch_inter_op": 1,
+  "opencv": 4,
+  "omp_wait_policy": "PASSIVE",
+  "pools": [
+   {
+    "api": "openblas",
+    "threads": 1,
+    "library": "libopenblasp-r0-59ffcd50.3.15.so"
+   },
+   {
+    "api": "openblas",
+    "threads": 1,
+    "library": "libscipy_openblas64_-fdde5778.so"
+   },
+   {
+    "api": "openmp",
+    "threads": 4,
+    "library": "libgomp.so.1"
+   },
+   {
+    "api": "openblas",
+    "threads": 1,
+    "library": "libscipy_openblas-5f890258.so"
+   }
+  ]
+ },
+ "runs": [
+  {
+   "p50": 36.56296600092901,
+   "p95": 58.96776660883912,
+   "p99": 67.46765765783492,
+   "mean": 37.70263409460313,
+   "stage_mean_ms": {
+    "network": 0.0,
+    "ransac": 0.0,
+    "masks": 0.0,
+    "refinement": 0.0,
+    "smoothing": 0.0,
+    "line_net": 3.0263639152690303,
+    "solver": 34.40162542057806,
+    "other": 0.27464475875603966
+   },
+   "load_1min": [
+    0.70556640625,
+    0.75146484375
+   ],
+   "own_cpu_threads": 0.9969602898045424,
+   "threads": {
+    "torch_intra_op": 4,
+    "torch_inter_op": 1,
+    "opencv": 4,
+    "omp_wait_policy": "PASSIVE",
+    "pools": [
+     {
+      "api": "openblas",
+      "threads": 1,
+      "library": "libopenblasp-r0-59ffcd50.3.15.so"
+     },
+     {
+      "api": "openblas",
+      "threads": 1,
+      "library": "libscipy_openblas64_-fdde5778.so"
+     },
+     {
+      "api": "openmp",
+      "threads": 4,
+      "library": "libgomp.so.1"
+     },
+     {
+      "api": "openblas",
+      "threads": 1,
+      "library": "libscipy_openblas-5f890258.so"
+     }
+    ]
+   }
+  },
+  {
+   "p50": 36.35163100261707,
+   "p95": 59.11193220308631,
+   "p99": 67.6977095202892,
+   "mean": 37.67882895030198,
+   "stage_mean_ms": {
+    "network": 0.0,
+    "ransac": 0.0,
+    "masks": 0.0,
+    "refinement": 0.0,
+    "smoothing": 0.0,
+    "line_net": 3.066652515262831,
+    "solver": 34.335347825544886,
+    "other": 0.2768286094942596
+   },
+   "load_1min": [
+    0.75146484375,
+    0.771484375
+   ],
+   "own_cpu_threads": 0.997210310446686,
+   "threads": {
+    "torch_intra_op": 4,
+    "torch_inter_op": 1,
+    "opencv": 4,
+    "omp_wait_policy": "PASSIVE",
+    "pools": [
+     {
+      "api": "openblas",
+      "threads": 1,
+      "library": "libopenblasp-r0-59ffcd50.3.15.so"
+     },
+     {
+      "api": "openblas",
+      "threads": 1,
+      "library": "libscipy_openblas64_-fdde5778.so"
+     },
+     {
+      "api": "openmp",
+      "threads": 4,
+      "library": "libgomp.so.1"
+     },
+     {
+      "api": "openblas",
+      "threads": 1,
+      "library": "libscipy_openblas-5f890258.so"
+     }
+    ]
+   }
+  },
+  {
+   "p50": 36.231862504791934,
+   "p95": 59.82726669826659,
+   "p99": 67.46523438574512,
+   "mean": 37.45703430045978,
+   "stage_mean_ms": {
+    "network": 0.0,
+    "ransac": 0.0,
+    "masks": 0.0,
+    "refinement": 0.0,
+    "smoothing": 0.0,
+    "line_net": 2.9739885998424143,
+    "solver": 34.211745025604614,
+    "other": 0.27130067501275335
+   },
+   "load_1min": [
+    0.771484375,
+    0.80712890625
+   ],
+   "own_cpu_threads": 0.997124767133221,
+   "threads": {
+    "torch_intra_op": 4,
+    "torch_inter_op": 1,
+    "opencv": 4,
+    "omp_wait_policy": "PASSIVE",
+    "pools": [
+     {
+      "api": "openblas",
+      "threads": 1,
+      "library": "libopenblasp-r0-59ffcd50.3.15.so"
+     },
+     {
+      "api": "openblas",
+      "threads": 1,
+      "library": "libscipy_openblas64_-fdde5778.so"
+     },
+     {
+      "api": "openmp",
+      "threads": 4,
+      "library": "libgomp.so.1"
+     },
+     {
+      "api": "openblas",
+      "threads": 1,
+      "library": "libscipy_openblas-5f890258.so"
+     }
+    ]
+   }
+  },
+  {
+   "p50": 36.09059900190914,
+   "p95": 58.94307370326713,
+   "p99": 67.04111003593424,
+   "mean": 37.24157449003542,
+   "stage_mean_ms": {
+    "network": 0.0,
+    "ransac": 0.0,
+    "masks": 0.0,
+    "refinement": 0.0,
+    "smoothing": 0.0,
+    "line_net": 2.9366461856261594,
+    "solver": 34.036523195609334,
+    "other": 0.2684051087999251
+   },
+   "load_1min": [
+    0.80712890625,
+    0.82275390625
+   ],
+   "own_cpu_threads": 0.9970587387253853,
+   "threads": {
+    "torch_intra_op": 4,
+    "torch_inter_op": 1,
+    "opencv": 4,
+    "omp_wait_policy": "PASSIVE",
+    "pools": [
+     {
+      "api": "openblas",
+      "threads": 1,
+      "library": "libopenblasp-r0-59ffcd50.3.15.so"
+     },
+     {
+      "api": "openblas",
+      "threads": 1,
+      "library": "libscipy_openblas64_-fdde5778.so"
+     },
+     {
+      "api": "openmp",
+      "threads": 4,
+      "library": "libgomp.so.1"
+     },
+     {
+      "api": "openblas",
+      "threads": 1,
+      "library": "libscipy_openblas-5f890258.so"
+     }
+    ]
+   }
+  },
+  {
+   "p50": 36.040505503478926,
+   "p95": 58.392162558448,
+   "p99": 67.35960487159899,
+   "mean": 37.18720301985741,
+   "stage_mean_ms": {
+    "network": 0.0,
+    "ransac": 0.0,
+    "masks": 0.0,
+    "refinement": 0.0,
+    "smoothing": 0.0,
+    "line_net": 2.954395879933145,
+    "solver": 33.96415811970655,
+    "other": 0.2686490202177083
+   },
+   "load_1min": [
+    0.82275390625,
+    0.8505859375
+   ],
+   "own_cpu_threads": 0.9968352380397671,
+   "threads": {
+    "torch_intra_op": 4,
+    "torch_inter_op": 1,
+    "opencv": 4,
+    "omp_wait_policy": "PASSIVE",
+    "pools": [
+     {
+      "api": "openblas",
+      "threads": 1,
+      "library": "libopenblasp-r0-59ffcd50.3.15.so"
+     },
+     {
+      "api": "openblas",
+      "threads": 1,
+      "library": "libscipy_openblas64_-fdde5778.so"
+     },
+     {
+      "api": "openmp",
+      "threads": 4,
+      "library": "libgomp.so.1"
+     },
+     {
+      "api": "openblas",
+      "threads": 1,
+      "library": "libscipy_openblas-5f890258.so"
+     }
+    ]
+   }
+  }
+ ]
+}

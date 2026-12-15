@@ -1,0 +1,38 @@
+{
+ "a": "P-lines",
+ "b": "P-final-gweights",
+ "splits": {
+  "valid": {
+   "commit_a": "510af71d7e3903d8319bfd31a00d757d05aca410",
+   "commit_b": "2fd6084caebe6a67836e4a032ead52d7e31f099c",
+   "causal": {
+    "frames": 60500,
+    "availability_mismatches": 0,
+    "frames_over_1um": 0,
+    "max_m": 0.0
+   },
+   "final": {
+    "frames": 60500,
+    "availability_mismatches": 0,
+    "frames_over_1um": 9,
+    "max_m": 213.01187398904327
+   }
+  },
+  "calib-valid": {
+   "commit_a": "510af71d7e3903d8319bfd31a00d757d05aca410",
+   "commit_b": "2fd6084caebe6a67836e4a032ead52d7e31f099c",
+   "causal": {
+    "frames": 3212,
+    "availability_mismatches": 0,
+    "frames_over_1um": 0,
+    "max_m": 0.0
+   },
+   "final": {
+    "frames": 3212,
+    "availability_mismatches": 0,
+    "frames_over_1um": 0,
+    "max_m": 0.0
+   }
+  }
+ }
+}

@@ -1,0 +1,5 @@
+extend = "../../pyproject.toml"
+src = [".", "../homography_bench"]
+
+[lint.isort]
+known-first-party = ["hjoint", "hbench"]

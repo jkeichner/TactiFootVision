@@ -1,0 +1,12 @@
+{
+ "archive": "/mnt/storage/tactifoot_research/homography_bench/external/worldcup2014/soccer_data.tar.gz",
+ "archive_sha256": "d9cb55ce5fd1c41870c1e51c3913d3f8ca3d94d2645136f0f6cdfd8224652527",
+ "source": "https://nhoma.github.io/data/soccer_data.tar.gz (Homayounfar et al., CVPR 2017)",
+ "test_images": 186,
+ "white_overlap_mean": {
+  "truth": 0.2569268832353924,
+  "shift_x2m": 0.0896281033872674,
+  "shift_y2m": 0.17493525524062448
+ },
+ "truth_beats_both_shifts": 149
+}

@@ -1,0 +1,25 @@
+{
+ "p90_min_effect_m": 0.24283542754947254,
+ "jitter_headline": "D1b",
+ "jitter_rule": {
+  "gsr_camera_D1b_p95": 1.8684106806907461,
+  "B0_D1_p95": 1.9520904768722296,
+  "B0_D1b_p95": 0.2636775653246611
+ },
+ "C3_limit": "at most 0.5%",
+ "C3_B0": 0.0032995328442685266,
+ "gpu_ms_limit": 84.55343957578947,
+ "vram_gb_limit": 6.0,
+ "B0_cost_gpu": {
+  "protocol": "gpu-v2",
+  "p50": 84.55343957578947,
+  "vram_gb": 0.4194304
+ },
+ "gpu_ms_limit_protocol": "gpu-v2",
+ "history_gpu_v1": {
+  "gpu_ms_limit": 96.38290863457559,
+  "B0_cost_gpu_p50": 96.38290863457559,
+  "vram_gb": 0.4194304,
+  "note": "superseded 2026-11-16 by gpu-v2; compare.py reads the gpu limit from B0's record under the candidate's protocol, not from this file"
+ }
+}

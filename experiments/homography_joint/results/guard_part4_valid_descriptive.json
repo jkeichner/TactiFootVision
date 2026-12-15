@@ -1,0 +1,77 @@
+{
+ "note": "protocol D1b p95 (metrics.score_clip) per GSR valid single clip, causal track; with = the strict guard reconstructed from the P-ref logs; decides nothing",
+ "sets": {
+  "seed0": {
+   "worst_without": [
+    0.2771769297152097,
+    "SNGS-084"
+   ],
+   "worst_with": [
+    0.24882817804126464,
+    "SNGS-029"
+   ],
+   "mean_clip_without": 0.13940852078350188,
+   "mean_clip_with": 0.1379810086114028
+  },
+  "seed1": {
+   "worst_without": [
+    2.0634643472877894,
+    "SNGS-087"
+   ],
+   "worst_with": [
+    0.5550832080844011,
+    "SNGS-087"
+   ],
+   "mean_clip_without": 0.17783067194541363,
+   "mean_clip_with": 0.14671757026146415
+  },
+  "seed2": {
+   "worst_without": [
+    0.26279610143550153,
+    "SNGS-035"
+   ],
+   "worst_with": [
+    0.2562391560142839,
+    "SNGS-035"
+   ],
+   "mean_clip_without": 0.13847595312064456,
+   "mean_clip_with": 0.13744783554038037
+  },
+  "seed3": {
+   "worst_without": [
+    0.2657743680129114,
+    "SNGS-035"
+   ],
+   "worst_with": [
+    0.2670479197030659,
+    "SNGS-035"
+   ],
+   "mean_clip_without": 0.14081717521001122,
+   "mean_clip_with": 0.13963828000389977
+  },
+  "seed4": {
+   "worst_without": [
+    27.57984749714595,
+    "SNGS-029"
+   ],
+   "worst_with": [
+    0.4831685380931188,
+    "SNGS-029"
+   ],
+   "mean_clip_without": 0.6125234812034244,
+   "mean_clip_with": 0.14311347644210617
+  },
+  "gweights": {
+   "worst_without": [
+    0.4510964768371722,
+    "SNGS-087"
+   ],
+   "worst_with": [
+    0.270386821659931,
+    "SNGS-087"
+   ],
+   "mean_clip_without": 0.14143358423718563,
+   "mean_clip_with": 0.1376282341125642
+  }
+ }
+}

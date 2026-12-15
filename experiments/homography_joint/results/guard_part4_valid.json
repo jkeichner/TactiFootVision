@@ -1,0 +1,53 @@
+{
+ "reconstruction": {
+  "seed0": {
+   "frames": 60500,
+   "frames_differing": 0
+  },
+  "seed1": {
+   "frames": 60500,
+   "frames_differing": 0
+  },
+  "seed2": {
+   "frames": 60500,
+   "frames_differing": 0
+  },
+  "gweights": {
+   "frames": 60500,
+   "frames_differing": 0
+  }
+ },
+ "reference_vs_truth_m": {
+  "frames": 263,
+  "median": 0.5730947638606665,
+  "p90": 1.9221114761029052,
+  "share_under_1m": 0.6806083650190115
+ },
+ "coverage": {
+  "seed0": [
+   18,
+   82
+  ],
+  "seed1": [
+   77,
+   145
+  ],
+  "seed2": [
+   22,
+   74
+  ],
+  "seed3": [
+   33,
+   87
+  ],
+  "seed4": [
+   94,
+   156
+  ],
+  "gweights": [
+   43,
+   97
+  ]
+ },
+ "rejected_frames": 641
+}

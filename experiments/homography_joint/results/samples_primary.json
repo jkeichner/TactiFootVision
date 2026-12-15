@@ -1,0 +1,21 @@
+{
+ "run": "lines-r18s2w640",
+ "code": "a6a0f1d",
+ "data_root": "/home/kuba/.t3/worktrees/tactifoot_vision/hjoint-pkg/data",
+ "manifest": {
+  "train": 16866,
+  "valid": 3209,
+  "train_sha256": "4237fc2cd7da8ba07d2cc4a56c61171e96ddfb480e2f15e7bd9c3fa6dec8f3f4",
+  "valid_sha256": "ce36a447b1df6a63137c74d02fea33bdc0f8c2b6c015d0a210492e5ecf3fc77e"
+ },
+ "reconstructed": {
+  "train": 16866,
+  "valid": 3209,
+  "train_sha256": "4237fc2cd7da8ba07d2cc4a56c61171e96ddfb480e2f15e7bd9c3fa6dec8f3f4",
+  "valid_sha256": "ce36a447b1df6a63137c74d02fea33bdc0f8c2b6c015d0a210492e5ecf3fc77e"
+ },
+ "match": true,
+ "samples_file": "samples.jsonl",
+ "samples_sha256": "ffd3fc048c53d14ba4668e8fd2321f62058264207813d7fe7592a432d535a602",
+ "samples_lines": 20075
+}

@@ -1,0 +1,370 @@
+{
+ "method": "B0-kp",
+ "device": "cpu",
+ "clips": [
+  "SNGS-027",
+  "SNGS-049",
+  "SNGS-079"
+ ],
+ "frames": 500,
+ "warmup": 50,
+ "commit": "e1f6b29465ed1732576224bcdcc032290f7d0bec-dirty",
+ "gpu_name": null,
+ "summary": {
+  "p50": 336.89219207239046,
+  "p95": 351.33421968124753,
+  "lowest_p50": 332.8604934559152,
+  "highest_p50": 338.2005485379229,
+  "stage_mean_ms": {
+   "network": 338.9002354417753,
+   "ransac": 0.20996853424003348,
+   "masks": 0.0,
+   "refinement": 0.0,
+   "smoothing": 0.031141643994487808,
+   "other": 0.04730847757309675
+  },
+  "smoothing_whole_clip_s": [
+   0.005228972993791103,
+   0.005263828003080562,
+   0.005078021000372246
+  ],
+  "vram_gb": 0.0,
+  "vram_allocated_gb": 0.0,
+  "ram_peak_gb": 4.941044,
+  "weights_mb": 129.414762,
+  "startup_s": 1.3912180740007898,
+  "training_gpu_hours": 0.0,
+  "load_before_1min": 0.869140625,
+  "max_load_1min": 4.26220703125,
+  "own_threads": 3.7675357428344416,
+  "own_threads_source": "measured: process CPU time over wall time per run, children included",
+  "max_background_load_1min": 0.869140625
+ },
+ "threads": {
+  "protocol": "cpu-v2",
+  "torch_intra_op": 4,
+  "torch_inter_op": 1,
+  "opencv": 4,
+  "omp_wait_policy": "PASSIVE",
+  "pools": [
+   {
+    "api": "openblas",
+    "threads": 1,
+    "library": "libopenblasp-r0-59ffcd50.3.15.so"
+   },
+   {
+    "api": "openblas",
+    "threads": 1,
+    "library": "libscipy_openblas-5f890258.so"
+   },
+   {
+    "api": "openblas",
+    "threads": 1,
+    "library": "libscipy_openblas64_-fdde5778.so"
+   },
+   {
+    "api": "openmp",
+    "threads": 4,
+    "library": "libgomp.so.1"
+   }
+  ]
+ },
+ "runs": [
+  {
+   "p50": 333.23474023555195,
+   "p95": 344.68600721376714,
+   "mean": 335.4063417239376,
+   "stage_median_ms": {
+    "network": 332.92830800201045,
+    "ransac": 0.2184229961130768,
+    "masks": 0.0,
+    "refinement": 0.0,
+    "smoothing": 0.03232760481225483,
+    "other": 0.0
+   },
+   "stage_mean_ms": {
+    "network": 335.1145421080146,
+    "ransac": 0.20879204795346595,
+    "masks": 0.0,
+    "refinement": 0.0,
+    "smoothing": 0.03509697200206574,
+    "other": 0.04791059596749392
+   },
+   "finish_s": [
+    0.007013476002612151,
+    0.005398710003646556,
+    0.005136299994774163
+   ],
+   "load_1min": [
+    2.39013671875,
+    3.56494140625
+   ],
+   "own_cpu_threads": 3.7653940034294338,
+   "threads": {
+    "torch_intra_op": 4,
+    "torch_inter_op": 1,
+    "opencv": 4,
+    "omp_wait_policy": "PASSIVE",
+    "pools": [
+     {
+      "api": "openblas",
+      "threads": 1,
+      "library": "libopenblasp-r0-59ffcd50.3.15.so"
+     },
+     {
+      "api": "openblas",
+      "threads": 1,
+      "library": "libscipy_openblas-5f890258.so"
+     },
+     {
+      "api": "openblas",
+      "threads": 1,
+      "library": "libscipy_openblas64_-fdde5778.so"
+     },
+     {
+      "api": "openmp",
+      "threads": 4,
+      "library": "libgomp.so.1"
+     }
+    ]
+   }
+  },
+  {
+   "p50": 336.89219207239046,
+   "p95": 351.33421968124753,
+   "mean": 339.1886540975829,
+   "stage_median_ms": {
+    "network": 336.61182950163493,
+    "ransac": 0.22022600751370192,
+    "masks": 0.0,
+    "refinement": 0.0,
+    "smoothing": 0.03131121553168325,
+    "other": 0.0
+   },
+   "stage_mean_ms": {
+    "network": 338.9002354417753,
+    "ransac": 0.20996853424003348,
+    "masks": 0.0,
+    "refinement": 0.0,
+    "smoothing": 0.031141643994487808,
+    "other": 0.04730847757309675
+   },
+   "finish_s": [
+    0.005228972993791103,
+    0.005263828003080562,
+    0.005078021000372246
+   ],
+   "load_1min": [
+    3.56494140625,
+    4.0146484375
+   ],
+   "own_cpu_threads": 3.7439298018909146,
+   "threads": {
+    "torch_intra_op": 4,
+    "torch_inter_op": 1,
+    "opencv": 4,
+    "omp_wait_policy": "PASSIVE",
+    "pools": [
+     {
+      "api": "openblas",
+      "threads": 1,
+      "library": "libopenblasp-r0-59ffcd50.3.15.so"
+     },
+     {
+      "api": "openblas",
+      "threads": 1,
+      "library": "libscipy_openblas-5f890258.so"
+     },
+     {
+      "api": "openblas",
+      "threads": 1,
+      "library": "libscipy_openblas64_-fdde5778.so"
+     },
+     {
+      "api": "openmp",
+      "threads": 4,
+      "library": "libgomp.so.1"
+     }
+    ]
+   }
+  },
+  {
+   "p50": 337.344315046928,
+   "p95": 351.22198466416813,
+   "mean": 338.89822096438735,
+   "stage_median_ms": {
+    "network": 337.06762800284196,
+    "ransac": 0.22034149878891185,
+    "masks": 0.0,
+    "refinement": 0.0,
+    "smoothing": 0.03168228317644021,
+    "other": 0.0
+   },
+   "stage_mean_ms": {
+    "network": 338.60915764194215,
+    "ransac": 0.2101667484967038,
+    "masks": 0.0,
+    "refinement": 0.0,
+    "smoothing": 0.03143296201596967,
+    "other": 0.04746361193252824
+   },
+   "finish_s": [
+    0.005153450998477638,
+    0.005303771002218127,
+    0.005259259007289074
+   ],
+   "load_1min": [
+    4.0146484375,
+    4.26220703125
+   ],
+   "own_cpu_threads": 3.744161123571852,
+   "threads": {
+    "torch_intra_op": 4,
+    "torch_inter_op": 1,
+    "opencv": 4,
+    "omp_wait_policy": "PASSIVE",
+    "pools": [
+     {
+      "api": "openblas",
+      "threads": 1,
+      "library": "libopenblasp-r0-59ffcd50.3.15.so"
+     },
+     {
+      "api": "openblas",
+      "threads": 1,
+      "library": "libscipy_openblas-5f890258.so"
+     },
+     {
+      "api": "openblas",
+      "threads": 1,
+      "library": "libscipy_openblas64_-fdde5778.so"
+     },
+     {
+      "api": "openmp",
+      "threads": 4,
+      "library": "libgomp.so.1"
+     }
+    ]
+   }
+  },
+  {
+   "p50": 338.2005485379229,
+   "p95": 352.04441817714905,
+   "mean": 340.1235803421586,
+   "stage_median_ms": {
+    "network": 337.92695599549916,
+    "ransac": 0.2211780010838993,
+    "masks": 0.0,
+    "refinement": 0.0,
+    "smoothing": 0.03121683131398476,
+    "other": 0.0
+   },
+   "stage_mean_ms": {
+    "network": 339.8338418402127,
+    "ransac": 0.21000629631453194,
+    "masks": 0.0,
+    "refinement": 0.0,
+    "smoothing": 0.03135323399328627,
+    "other": 0.04837897163810112
+   },
+   "finish_s": [
+    0.005370426006265916,
+    0.005124196992255747,
+    0.00518199399812147
+   ],
+   "load_1min": [
+    4.26220703125,
+    4.10791015625
+   ],
+   "own_cpu_threads": 3.7381533766914594,
+   "threads": {
+    "torch_intra_op": 4,
+    "torch_inter_op": 1,
+    "opencv": 4,
+    "omp_wait_policy": "PASSIVE",
+    "pools": [
+     {
+      "api": "openblas",
+      "threads": 1,
+      "library": "libopenblasp-r0-59ffcd50.3.15.so"
+     },
+     {
+      "api": "openblas",
+      "threads": 1,
+      "library": "libscipy_openblas-5f890258.so"
+     },
+     {
+      "api": "openblas",
+      "threads": 1,
+      "library": "libscipy_openblas64_-fdde5778.so"
+     },
+     {
+      "api": "openmp",
+      "threads": 4,
+      "library": "libgomp.so.1"
+     }
+    ]
+   }
+  },
+  {
+   "p50": 332.8604934559152,
+   "p95": 344.30535291758497,
+   "mean": 334.3766330618819,
+   "stage_median_ms": {
+    "network": 332.5991105011781,
+    "ransac": 0.22058700415072963,
+    "masks": 0.0,
+    "refinement": 0.0,
+    "smoothing": 0.03163327109868111,
+    "other": 0.0
+   },
+   "stage_mean_ms": {
+    "network": 334.08736550982576,
+    "ransac": 0.20984196817153133,
+    "masks": 0.0,
+    "refinement": 0.0,
+    "smoothing": 0.031743819999974214,
+    "other": 0.04768176388461143
+   },
+   "finish_s": [
+    0.0054032769985497,
+    0.005217509999056347,
+    0.005251123002381064
+   ],
+   "load_1min": [
+    4.10791015625,
+    3.71533203125
+   ],
+   "own_cpu_threads": 3.7675357428344416,
+   "threads": {
+    "torch_intra_op": 4,
+    "torch_inter_op": 1,
+    "opencv": 4,
+    "omp_wait_policy": "PASSIVE",
+    "pools": [
+     {
+      "api": "openblas",
+      "threads": 1,
+      "library": "libopenblasp-r0-59ffcd50.3.15.so"
+     },
+     {
+      "api": "openblas",
+      "threads": 1,
+      "library": "libscipy_openblas-5f890258.so"
+     },
+     {
+      "api": "openblas",
+      "threads": 1,
+      "library": "libscipy_openblas64_-fdde5778.so"
+     },
+     {
+      "api": "openmp",
+      "threads": 4,
+      "library": "libgomp.so.1"
+     }
+    ]
+   }
+  }
+ ],
+ "note": "ram_peak_gb includes the decoded frames held in memory (about 3.4 GB for 550 1080p frames)"
+}

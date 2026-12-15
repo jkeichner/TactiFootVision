@@ -1,0 +1,141 @@
+{
+ "data": "WorldCup 2014 test (Homayounfar et al.), 186 images",
+ "runs": {
+  "B0": {
+   "row": "B0",
+   "config": "EstimatorConfig(instance_conf=0.1, min_confidence=0.3, ransac_threshold=2.0, smoothing_window=1, max_age=50, refine_with_lines=True, smooth_final=True)",
+   "commit": "20bffc27e5a84ca011d0c719c02ac48dba40d01d",
+   "weights": null,
+   "images": 186,
+   "wall_seconds": 25.6,
+   "final_differs_from_causal": 178
+  },
+  "P-final": {
+   "row": "P-final",
+   "config": "PackageLinesConfig(weights='/mnt/storage/tactifoot_research/homography_bench/joint/package_runs/lines-r18s2w640/weights/final.pt', temporal_filter=True, template_top=None, stride=1, physical_time=True, device=None, log_guard=False, log_ref=False)",
+   "commit": "1492a5af76414ba1d3f4184b57eb5c765d8727e3",
+   "weights": {
+    "path": "/mnt/storage/tactifoot_research/homography_bench/joint/package_runs/lines-r18s2w640/weights/final.pt",
+    "sha256": "12f1ccccd1453154e4635cdc816a9587bacbdc8b15cbff39c122d76ce399ba43"
+   },
+   "images": 186,
+   "wall_seconds": 8.9,
+   "final_differs_from_causal": 0
+  }
+ },
+ "metrics": "reference/kpsfr_metrics_3d4b796.py (KpSFR 3d4b796)",
+ "summary": {
+  "B0": {
+   "frames": 186,
+   "answered": 0.967741935483871,
+   "iou_part": {
+    "mean": 0.9192088930926988,
+    "median": 0.9701157563632858,
+    "undefined": 0
+   },
+   "iou_whole": {
+    "mean": 0.8365503821336862,
+    "median": 0.9250871962150841,
+    "undefined": 0
+   },
+   "proj_kpsfr": {
+    "mean": 1.746320914187365,
+    "median": 0.6149170696735382,
+    "undefined": 0
+   },
+   "proj_nbjw": {
+    "mean": 1.5968358439329267,
+    "median": 0.5622801685094834,
+    "undefined": 0
+   },
+   "proj_m": {
+    "mean": 1.9234479015184496,
+    "median": 0.6893996572525173,
+    "undefined": 0
+   },
+   "reproj": {
+    "mean": 0.03602153455045679,
+    "median": 0.014653436246810297,
+    "undefined": 0
+   },
+   "failures_counted": {
+    "iou_part": {
+     "mean": 0.889556993315515,
+     "median": 0.9690029615601092
+    },
+    "iou_whole": {
+     "mean": 0.8095648859358253,
+     "median": 0.9219469583871442
+    },
+    "proj_kpsfr": {
+     "median": 0.6373039186000824
+    },
+    "proj_nbjw": {
+     "median": 0.5827507031679153
+    },
+    "proj_m": {
+     "median": 0.709903316426248
+    },
+    "reproj": {
+     "median": 0.01535762463253445
+    }
+   }
+  },
+  "P-final": {
+   "frames": 186,
+   "answered": 0.9946236559139785,
+   "iou_part": {
+    "mean": 0.968919678531952,
+    "median": 0.9811764705882353,
+    "undefined": 0
+   },
+   "iou_whole": {
+    "mean": 0.9367872371593924,
+    "median": 0.9561424936894884,
+    "undefined": 0
+   },
+   "proj_kpsfr": {
+    "mean": 0.6144380931515951,
+    "median": 0.4117639362812042,
+    "undefined": 0
+   },
+   "proj_nbjw": {
+    "mean": 0.5618421923778186,
+    "median": 0.37651694333553315,
+    "undefined": 0
+   },
+   "proj_m": {
+    "mean": 0.6797105794575158,
+    "median": 0.4563659231359322,
+    "undefined": 0
+   },
+   "reproj": {
+    "mean": 0.013943488841623572,
+    "median": 0.009624082286100177,
+    "undefined": 0
+   },
+   "failures_counted": {
+    "iou_part": {
+     "mean": 0.9637104329484469,
+     "median": 0.98107903284013
+    },
+    "iou_whole": {
+     "mean": 0.9317507466370301,
+     "median": 0.9559197604870378
+    },
+    "proj_kpsfr": {
+     "median": 0.4119938015937805
+    },
+    "proj_nbjw": {
+     "median": 0.3767271321773529
+    },
+    "proj_m": {
+     "median": 0.45736887597456655
+    },
+    "reproj": {
+     "median": 0.009645174945468519
+    }
+   }
+  }
+ }
+}

@@ -1,0 +1,38 @@
+{
+ "a": "P-final-guard",
+ "b": "P-final-recheck",
+ "splits": {
+  "valid": {
+   "commit_a": "da7a9d040d3c47a2d8b791aa7df8dc2b2030396e",
+   "commit_b": "19710ff8d268b06a82c06cff2c240f0a713a22bc",
+   "causal": {
+    "frames": 60500,
+    "availability_mismatches": 0,
+    "frames_over_1um": 0,
+    "max_m": 0.0
+   },
+   "final": {
+    "frames": 60500,
+    "availability_mismatches": 0,
+    "frames_over_1um": 0,
+    "max_m": 0.0
+   }
+  },
+  "calib-valid": {
+   "commit_a": "da7a9d040d3c47a2d8b791aa7df8dc2b2030396e",
+   "commit_b": "ccf0ddb9635912cccbd1cfee92087c37cd67a509-dirty",
+   "causal": {
+    "frames": 3212,
+    "availability_mismatches": 0,
+    "frames_over_1um": 0,
+    "max_m": 0.0
+   },
+   "final": {
+    "frames": 3212,
+    "availability_mismatches": 0,
+    "frames_over_1um": 0,
+    "max_m": 0.0
+   }
+  }
+ }
+}

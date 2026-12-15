@@ -1,0 +1,59 @@
+{
+ "v2_index": {
+  "path": "/mnt/storage/tactifoot_research/homography_bench/joint/data/v2/index.jsonl",
+  "sha256": "68a3ed8a7b4a41ebf552758d77d4595be11479a1b078f34d241ef19232e43f65",
+  "written_at_commit": "aa66bffdcfa9b016775e756aeb015a982426074d",
+  "label_rule_then": [
+   "<xg-detector-checkout>/experiments/claude_fable/results/pk_dataset/labelled.csv",
+   "<xg-detector-checkout>/experiments/claude_fable/results/pk_dataset/fits.parquet"
+  ]
+ },
+ "frozen_label_rule": {
+  "dir": "/mnt/storage/tactifoot_research/homography_bench/joint/data/label_rule",
+  "sources": {
+   "<xg-detector-checkout>/experiments/claude_fable/results/pk_dataset/labelled.csv": "712a50b41ac556aa4f925f24b285ebe85163abf4fafe1b3a2280288da202c90b",
+   "<xg-detector-checkout>/experiments/claude_fable/results/pk_dataset/fits.parquet": "9ee011aa3517098c8a2bf5a1ffd3850f0a3d4937fbbd136f33d80ac9494b85ff"
+  },
+  "files": {
+   "calib_train_labelled.csv": "5b4b68b9b83c39d5b24ec677e96b7f80f16caf0ae86bd82ce10d846c95017e36",
+   "calib_train_fits.csv": "9d71ef87b164f8fdb47d63c808d92d9607da35f2364e01955898e45b08881c5b"
+  },
+  "rows": {
+   "calib_train_labelled.csv": 10537,
+   "calib_train_fits.csv": 16463
+  }
+ },
+ "rebuild_from_frozen_rule": {
+  "sha256": "68a3ed8a7b4a41ebf552758d77d4595be11479a1b078f34d241ef19232e43f65",
+  "equals_v2": true,
+  "at_commit": "44982b1b3cfcc1828c2efc70e1cde7b24a9f68d2",
+  "at": "2026-11-15T19:29:26+00:00"
+ },
+ "weights": {
+  "r18s2w640": {
+   "index_sha256": "68a3ed8a7b4a41ebf552758d77d4595be11479a1b078f34d241ef19232e43f65",
+   "uses_v2": true
+  },
+  "r18s4w640": {
+   "index_sha256": "68a3ed8a7b4a41ebf552758d77d4595be11479a1b078f34d241ef19232e43f65",
+   "uses_v2": true
+  },
+  "r18s4w960": {
+   "index_sha256": "68a3ed8a7b4a41ebf552758d77d4595be11479a1b078f34d241ef19232e43f65",
+   "uses_v2": true
+  },
+  "r34a": {
+   "index_sha256": "91a692b9c4dacef598a5d0b5f22f51c62bad2f9f41f128537ad088b6003ff56b",
+   "uses_v2": false
+  },
+  "r34s2w960": {
+   "index_sha256": "68a3ed8a7b4a41ebf552758d77d4595be11479a1b078f34d241ef19232e43f65",
+   "uses_v2": true
+  },
+  "r34s4w640": {
+   "index_sha256": "68a3ed8a7b4a41ebf552758d77d4595be11479a1b078f34d241ef19232e43f65",
+   "uses_v2": true
+  }
+ },
+ "note": "the v2 manifest and the weights' manifests are left as written; this record links them to the frozen tables"
+}

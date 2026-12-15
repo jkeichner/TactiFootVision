@@ -1,0 +1,16 @@
+{
+ "reference": "experiments/homography_ptz/plainkf.py at 676b12a",
+ "reference_sha256": "a6d91adfbce29f4753fab549f6f44490cf6a10d1dcb23bf895f43cea64b00173",
+ "setting": {
+  "accel_m": 0.05,
+  "meas_m": 0.3
+ },
+ "input": "G-r18s2w640 causal matrices, fresh frames as measurements (GSR valid + 20 cut pairs)",
+ "frames": 60500,
+ "max_difference_m": {
+  "causal": 0.0,
+  "final": 0.0
+ },
+ "differing_frames": 0,
+ "differences": []
+}

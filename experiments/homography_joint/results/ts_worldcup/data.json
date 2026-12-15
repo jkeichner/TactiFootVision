@@ -1,0 +1,21 @@
+{
+ "archive": "/mnt/storage/tactifoot_research/homography_bench/external/ts_worldcup/TS-WorldCup.zip",
+ "archive_sha256": "19da4f365b410e5b2520aaa24d8cfca3ad8e2b5b7d9219da8b1c000caa924eee",
+ "source": "https://cgv.cs.nthu.edu.tw/KpSFR_data/TS-WorldCup.zip (linked from github.com/ericsujw/KpSFR)",
+ "sequences": 43,
+ "frames": 3812,
+ "contact_sheet": [
+  "left/2014_Match_Highlights1_clip_00007-1 frame 1",
+  "left/2014_Match_Highlights5_clip_00015-2 frame 41",
+  "left/2018_Match_Highlights4_clip_00004-2 frame 81",
+  "right/2014_Match_Highlights7_clip_00001-3 frame 11",
+  "right/2014_video15-1 frame 46",
+  "right/2018_video13-3 frame 86"
+ ],
+ "white_overlap_middle_frames": {
+  "truth": 0.4750385284866665,
+  "shift_x2m": 0.18024384713141933,
+  "shift_y2m": 0.2784008701703811
+ },
+ "white_overlap_truth_beats_both_shifts": 37
+}

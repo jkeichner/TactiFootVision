@@ -1,0 +1,161 @@
+{
+ "reference": "experiments/homography_ptz/plainkf.py at 676b12a",
+ "reference_sha256": "a6d91adfbce29f4753fab549f6f44490cf6a10d1dcb23bf895f43cea64b00173",
+ "setting": {
+  "accel_m": 0.05,
+  "meas_m": 0.3
+ },
+ "input": "G-r18s2w640 causal matrices, fresh frames as measurements (GSR valid + 20 cut pairs)",
+ "frames": 60500,
+ "max_difference_m": {
+  "causal": 0.0,
+  "final": Infinity
+ },
+ "differing_frames": 9,
+ "differences": [
+  {
+   "unit": "SNGS-087",
+   "frame": 224,
+   "track": "final",
+   "metres": Infinity,
+   "ref_in_segment": true,
+   "pkg_in_segment": false,
+   "fresh_around": [
+    true,
+    true,
+    true,
+    false,
+    true,
+    false
+   ]
+  },
+  {
+   "unit": "SNGS-087",
+   "frame": 225,
+   "track": "final",
+   "metres": Infinity,
+   "ref_in_segment": true,
+   "pkg_in_segment": false,
+   "fresh_around": [
+    true,
+    true,
+    false,
+    true,
+    false,
+    true
+   ]
+  },
+  {
+   "unit": "SNGS-087",
+   "frame": 233,
+   "track": "final",
+   "metres": Infinity,
+   "ref_in_segment": true,
+   "pkg_in_segment": false,
+   "fresh_around": [
+    true,
+    false,
+    true,
+    false,
+    true,
+    false
+   ]
+  },
+  {
+   "unit": "SNGS-087",
+   "frame": 234,
+   "track": "final",
+   "metres": Infinity,
+   "ref_in_segment": true,
+   "pkg_in_segment": false,
+   "fresh_around": [
+    false,
+    true,
+    false,
+    true,
+    false,
+    false
+   ]
+  },
+  {
+   "unit": "SNGS-087",
+   "frame": 235,
+   "track": "final",
+   "metres": Infinity,
+   "ref_in_segment": true,
+   "pkg_in_segment": false,
+   "fresh_around": [
+    true,
+    false,
+    true,
+    false,
+    false,
+    true
+   ]
+  },
+  {
+   "unit": "SNGS-087",
+   "frame": 243,
+   "track": "final",
+   "metres": Infinity,
+   "ref_in_segment": true,
+   "pkg_in_segment": false,
+   "fresh_around": [
+    true,
+    false,
+    true,
+    false,
+    true,
+    true
+   ]
+  },
+  {
+   "unit": "SNGS-087",
+   "frame": 264,
+   "track": "final",
+   "metres": Infinity,
+   "ref_in_segment": true,
+   "pkg_in_segment": false,
+   "fresh_around": [
+    true,
+    true,
+    true,
+    false,
+    false,
+    false
+   ]
+  },
+  {
+   "unit": "SNGS-087",
+   "frame": 265,
+   "track": "final",
+   "metres": Infinity,
+   "ref_in_segment": true,
+   "pkg_in_segment": false,
+   "fresh_around": [
+    true,
+    true,
+    false,
+    false,
+    false,
+    true
+   ]
+  },
+  {
+   "unit": "SNGS-087",
+   "frame": 266,
+   "track": "final",
+   "metres": Infinity,
+   "ref_in_segment": true,
+   "pkg_in_segment": false,
+   "fresh_around": [
+    true,
+    false,
+    false,
+    false,
+    true,
+    true
+   ]
+  }
+ ]
+}

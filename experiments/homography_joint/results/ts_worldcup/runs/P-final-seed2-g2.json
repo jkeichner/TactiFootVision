@@ -1,0 +1,11 @@
+{
+ "row": "P-final-seed2-g2",
+ "config": "PackageLinesConfig(weights='/mnt/storage/tactifoot_research/homography_bench/joint/package_runs/lines-r18s2w640-seed2/weights/final.pt', temporal_filter=True, template_top=None, stride=1, physical_time=True, device=None, log_guard=False, start_from_returned=False)",
+ "commit": "b575890c46f071d32be46e0b5b3aa91564bb4ba3",
+ "weights": {
+  "path": "/mnt/storage/tactifoot_research/homography_bench/joint/package_runs/lines-r18s2w640-seed2/weights/final.pt",
+  "sha256": "047714e31450fc7e3ffa354ea290d0baa2431d25aa8308f5c7bdfc1fe6d3be85"
+ },
+ "sequences": 43,
+ "wall_seconds": 32.6
+}

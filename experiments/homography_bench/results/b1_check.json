@@ -1,0 +1,398 @@
+{
+ "method": "B0",
+ "official": "/mnt/storage/tactifoot_research/homography_bench/external/sn-calibration",
+ "images": [
+  {
+   "image": "00055",
+   "official@5": 0.875,
+   "port@5": 0.875,
+   "official_counts@5": [
+    7.0,
+    1.0,
+    0.0
+   ],
+   "port_counts@5": [
+    7.0,
+    1.0,
+    0.0
+   ],
+   "official@10": 1.0,
+   "port@10": 1.0,
+   "official_counts@10": [
+    8.0,
+    0.0,
+    0.0
+   ],
+   "port_counts@10": [
+    8.0,
+    0.0,
+    0.0
+   ],
+   "official@20": 1.0,
+   "port@20": 1.0,
+   "official_counts@20": [
+    8.0,
+    0.0,
+    0.0
+   ],
+   "port_counts@20": [
+    8.0,
+    0.0,
+    0.0
+   ]
+  },
+  {
+   "image": "00136",
+   "official@5": 0.0,
+   "port@5": 0.0,
+   "official_counts@5": [
+    0.0,
+    6.0,
+    5.0
+   ],
+   "port_counts@5": [
+    0.0,
+    6.0,
+    5.0
+   ],
+   "official@10": 0.0,
+   "port@10": 0.0,
+   "official_counts@10": [
+    0.0,
+    6.0,
+    5.0
+   ],
+   "port_counts@10": [
+    0.0,
+    6.0,
+    5.0
+   ],
+   "official@20": 0.0,
+   "port@20": 0.0,
+   "official_counts@20": [
+    0.0,
+    6.0,
+    5.0
+   ],
+   "port_counts@20": [
+    0.0,
+    6.0,
+    5.0
+   ]
+  },
+  {
+   "image": "00255",
+   "official@5": 1.0,
+   "port@5": 1.0,
+   "official_counts@5": [
+    9.0,
+    0.0,
+    0.0
+   ],
+   "port_counts@5": [
+    9.0,
+    0.0,
+    0.0
+   ],
+   "official@10": 1.0,
+   "port@10": 1.0,
+   "official_counts@10": [
+    9.0,
+    0.0,
+    0.0
+   ],
+   "port_counts@10": [
+    9.0,
+    0.0,
+    0.0
+   ],
+   "official@20": 1.0,
+   "port@20": 1.0,
+   "official_counts@20": [
+    9.0,
+    0.0,
+    0.0
+   ],
+   "port_counts@20": [
+    9.0,
+    0.0,
+    0.0
+   ]
+  },
+  {
+   "image": "00593",
+   "official@5": 0.8888888955116272,
+   "port@5": 0.8888888888888888,
+   "official_counts@5": [
+    8.0,
+    1.0,
+    0.0
+   ],
+   "port_counts@5": [
+    8.0,
+    1.0,
+    0.0
+   ],
+   "official@10": 1.0,
+   "port@10": 1.0,
+   "official_counts@10": [
+    9.0,
+    0.0,
+    0.0
+   ],
+   "port_counts@10": [
+    9.0,
+    0.0,
+    0.0
+   ],
+   "official@20": 1.0,
+   "port@20": 1.0,
+   "official_counts@20": [
+    9.0,
+    0.0,
+    0.0
+   ],
+   "port_counts@20": [
+    9.0,
+    0.0,
+    0.0
+   ]
+  },
+  {
+   "image": "00905",
+   "official@5": 0.6666666865348816,
+   "port@5": 0.6666666666666666,
+   "official_counts@5": [
+    6.0,
+    3.0,
+    0.0
+   ],
+   "port_counts@5": [
+    6.0,
+    3.0,
+    0.0
+   ],
+   "official@10": 1.0,
+   "port@10": 1.0,
+   "official_counts@10": [
+    9.0,
+    0.0,
+    0.0
+   ],
+   "port_counts@10": [
+    9.0,
+    0.0,
+    0.0
+   ],
+   "official@20": 1.0,
+   "port@20": 1.0,
+   "official_counts@20": [
+    9.0,
+    0.0,
+    0.0
+   ],
+   "port_counts@20": [
+    9.0,
+    0.0,
+    0.0
+   ]
+  },
+  {
+   "image": "01036",
+   "official@5": 0.800000011920929,
+   "port@5": 0.8,
+   "official_counts@5": [
+    8.0,
+    2.0,
+    0.0
+   ],
+   "port_counts@5": [
+    8.0,
+    2.0,
+    0.0
+   ],
+   "official@10": 0.8999999761581421,
+   "port@10": 0.9,
+   "official_counts@10": [
+    9.0,
+    1.0,
+    0.0
+   ],
+   "port_counts@10": [
+    9.0,
+    1.0,
+    0.0
+   ],
+   "official@20": 1.0,
+   "port@20": 1.0,
+   "official_counts@20": [
+    10.0,
+    0.0,
+    0.0
+   ],
+   "port_counts@20": [
+    10.0,
+    0.0,
+    0.0
+   ]
+  },
+  {
+   "image": "01670",
+   "official@5": 0.0,
+   "port@5": 0.0,
+   "official_counts@5": [
+    0.0,
+    7.0,
+    0.0
+   ],
+   "port_counts@5": [
+    0.0,
+    7.0,
+    0.0
+   ],
+   "official@10": 0.1428571492433548,
+   "port@10": 0.14285714285714285,
+   "official_counts@10": [
+    1.0,
+    6.0,
+    0.0
+   ],
+   "port_counts@10": [
+    1.0,
+    6.0,
+    0.0
+   ],
+   "official@20": 0.4285714328289032,
+   "port@20": 0.42857142857142855,
+   "official_counts@20": [
+    3.0,
+    4.0,
+    0.0
+   ],
+   "port_counts@20": [
+    3.0,
+    4.0,
+    0.0
+   ]
+  },
+  {
+   "image": "02055",
+   "official@5": 0.4285714328289032,
+   "port@5": 0.42857142857142855,
+   "official_counts@5": [
+    3.0,
+    4.0,
+    0.0
+   ],
+   "port_counts@5": [
+    3.0,
+    4.0,
+    0.0
+   ],
+   "official@10": 0.7142857313156128,
+   "port@10": 0.7142857142857143,
+   "official_counts@10": [
+    5.0,
+    2.0,
+    0.0
+   ],
+   "port_counts@10": [
+    5.0,
+    2.0,
+    0.0
+   ],
+   "official@20": 1.0,
+   "port@20": 1.0,
+   "official_counts@20": [
+    7.0,
+    0.0,
+    0.0
+   ],
+   "port_counts@20": [
+    7.0,
+    0.0,
+    0.0
+   ]
+  },
+  {
+   "image": "02621",
+   "official@5": 0.0,
+   "port@5": 0.0,
+   "official_counts@5": [
+    0.0,
+    12.0,
+    0.0
+   ],
+   "port_counts@5": [
+    0.0,
+    12.0,
+    0.0
+   ],
+   "official@10": 0.0,
+   "port@10": 0.0,
+   "official_counts@10": [
+    0.0,
+    12.0,
+    0.0
+   ],
+   "port_counts@10": [
+    0.0,
+    12.0,
+    0.0
+   ],
+   "official@20": 0.0833333358168602,
+   "port@20": 0.08333333333333333,
+   "official_counts@20": [
+    1.0,
+    11.0,
+    0.0
+   ],
+   "port_counts@20": [
+    1.0,
+    11.0,
+    0.0
+   ]
+  },
+  {
+   "image": "02721",
+   "official@5": 1.0,
+   "port@5": 1.0,
+   "official_counts@5": [
+    9.0,
+    0.0,
+    0.0
+   ],
+   "port_counts@5": [
+    9.0,
+    0.0,
+    0.0
+   ],
+   "official@10": 1.0,
+   "port@10": 1.0,
+   "official_counts@10": [
+    9.0,
+    0.0,
+    0.0
+   ],
+   "port_counts@10": [
+    9.0,
+    0.0,
+    0.0
+   ],
+   "official@20": 1.0,
+   "port@20": 1.0,
+   "official_counts@20": [
+    9.0,
+    0.0,
+    0.0
+   ],
+   "port_counts@20": [
+    9.0,
+    0.0,
+    0.0
+   ]
+  }
+ ],
+ "max_abs_difference": 2.384185793236071e-08,
+ "identical_counts": true
+}

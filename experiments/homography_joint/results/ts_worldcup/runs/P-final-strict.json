@@ -1,0 +1,12 @@
+{
+ "row": "P-final-strict",
+ "config": "PackageLinesConfig(weights='/mnt/storage/tactifoot_research/homography_bench/joint/package_runs/lines-r18s2w640/weights/final.pt', temporal_filter=True, template_top=None, stride=1, physical_time=True, device=None, log_guard=False, start_from_returned=False, no_guard=False)",
+ "commit": "ce598bd4e707a86f9803af5780bcd2d7ce77179e",
+ "weights": {
+  "path": "/mnt/storage/tactifoot_research/homography_bench/joint/package_runs/lines-r18s2w640/weights/final.pt",
+  "sha256": "12f1ccccd1453154e4635cdc816a9587bacbdc8b15cbff39c122d76ce399ba43"
+ },
+ "units": 43,
+ "cuts": false,
+ "wall_seconds": 34.4
+}

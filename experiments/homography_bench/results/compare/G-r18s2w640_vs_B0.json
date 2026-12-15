@@ -1,0 +1,239 @@
+{
+ "base": "B0",
+ "candidate": "G-r18s2w640",
+ "splits": [
+  "valid",
+  "calib-valid"
+ ],
+ "headline": {
+  "A2_auc5": {
+   "base": 0.8188650920496169,
+   "cand": 0.8844621890946398,
+   "diff": {
+    "value": 0.06559709704502273,
+    "low": 0.044975739664976803,
+    "high": 0.0876367142376347
+   },
+   "min_effect": 0.02,
+   "verdict": "improves"
+  },
+  "A3_p90": {
+   "base": 2.4283542754947254,
+   "cand": 1.1428642082689746,
+   "diff": {
+    "value": -1.285490067225751,
+    "low": -2.3612763901191642,
+    "high": -0.5108359511365081
+   },
+   "min_effect": 0.24283542754947254,
+   "verdict": "improves"
+  },
+  "B1_acc@5_mean": {
+   "base": 0.47270859290338385,
+   "cand": 0.6687819339358263,
+   "diff": {
+    "value": 0.19607334103244253,
+    "low": 0.17086183840167016,
+    "high": 0.22286076965002138
+   },
+   "min_effect": 0.02,
+   "verdict": "improves"
+  },
+  "jitter_p95": {
+   "metric": "D1b",
+   "base": {
+    "value": 0.2555704306906008,
+    "low": 0.19835742152929206,
+    "high": 0.3136373203575451
+   },
+   "cand": {
+    "value": 0.06867126384134278,
+    "low": 0.054288588494481295,
+    "high": 0.0920303214029967
+   },
+   "diff": {
+    "value": -0.18689916684925803,
+    "low": -0.2475599325998653,
+    "high": -0.12508189051774973
+   },
+   "min_effect": 0.051114086138120164,
+   "verdict": "improves"
+  },
+  "cost_gpu_p50": {
+   "verdict": "not measured"
+  }
+ },
+ "guardrails": {
+  "C1_availability": {
+   "base": 0.9945071128714766,
+   "cand": 0.9999486098977337,
+   "limit": "no more than 1 point below B0",
+   "holds": true
+  },
+  "C1c_valid": {
+   "base": 0.9864084653068586,
+   "cand": 0.9989990846603524,
+   "limit": "no more than 1 point below B0",
+   "holds": true
+  },
+  "D1_coverage": {
+   "base": 0.9867560237277359,
+   "cand": 0.9989035970109054,
+   "limit": "no more than 1 point below B0",
+   "holds": true
+  },
+  "F1b_coverage": {
+   "base": 0.9853900217246656,
+   "cand": 0.9994879127456522,
+   "limit": "no more than 1 point below B0",
+   "holds": true
+  },
+  "C2_gross": {
+   "base": 0.012367887493806837,
+   "cand": 0.0010037638523395646,
+   "limit": "no more than 0.3 points above B0",
+   "holds": true
+  },
+  "C3_beyond_horizon": {
+   "base": 0.0032995328442685266,
+   "cand": 0.0009495252373813094,
+   "limit": "at most 0.5%",
+   "holds": true
+  },
+  "D3_motion_p90": {
+   "base": 3.924990189978725,
+   "cand": 1.0386307851413383,
+   "limit": "at most 10% above B0",
+   "holds": true
+  },
+  "A6_penalty_p90": {
+   "base": 2.4575366827705976,
+   "cand": 1.0416925760691438,
+   "limit": "at most 10% above B0",
+   "holds": true
+  },
+  "A6_far_p90": {
+   "base": 5.1513842305206206,
+   "cand": 1.537861084686497,
+   "limit": "at most 10% above B0",
+   "holds": true
+  },
+  "F1_speed_mae": {
+   "base": 1.6959640655768469,
+   "cand": 0.9284600978421832,
+   "limit": "at most 5% above B0",
+   "holds": true
+  },
+  "A9_iou": {
+   "base": 0.9378119756414403,
+   "cand": 0.9656317218496446,
+   "limit": "no more than 2 points below B0",
+   "holds": true
+  },
+  "H1_worst_view@10": {
+   "base": 0.04576917593384659,
+   "cand": 0.22248360422013116,
+   "limit": "no more than 2 points below B0",
+   "holds": true
+  },
+  "F3_implausible_speed": {
+   "base": 0.021096924975229685,
+   "cand": 0.005804185098830219,
+   "limit": "no more than 0.1 point above B0",
+   "holds": true
+  },
+  "C5_final": {
+   "base": [
+    0.16,
+    9.8
+   ],
+   "cand": [
+    0.16,
+    7.24
+   ],
+   "limit": "median within 0.5 s; worst pair not worse",
+   "holds": true
+  },
+  "C5_causal": {
+   "base": [
+    0.0,
+    9.8
+   ],
+   "cand": [
+    0.0,
+    7.16
+   ],
+   "limit": "median within 0.5 s; worst pair not worse",
+   "holds": true
+  },
+  "causal_track": {
+   "base": [
+    0.817824791049502,
+    2.453683246805536,
+    3.8122819102221372
+   ],
+   "cand": [
+    0.8842356596915393,
+    1.142887942482094,
+    1.0485704124299267
+   ],
+   "limit": "AUC5 -0.01, p90 +5%, D3 +10% at most",
+   "holds": true
+  },
+  "cost_cpu": {
+   "holds": null,
+   "limit": "at most 1.25 x B0",
+   "note": "not measured"
+  },
+  "cost_gpu": {
+   "holds": null,
+   "limit": "at most 40 ms per frame, or B0's value when B0 misses 40 ms (same protocol)",
+   "note": "not measured"
+  },
+  "vram": {
+   "holds": null,
+   "limit": "at most 6 GB",
+   "note": "not measured"
+  },
+  "seeds": {
+   "base": null,
+   "cand": 0.0,
+   "limit": "AUC5 spread over 3 seeds at most 0.005",
+   "holds": true
+  }
+ },
+ "shared_smoother": {
+  "A2_auc5": {
+   "value": 0.06559709704502273,
+   "low": 0.044975739664976803,
+   "high": 0.0876367142376347
+  },
+  "A3_p90": {
+   "value": -1.285490067225751,
+   "low": -2.3612763901191642,
+   "high": -0.5108359511365081
+  },
+  "D1b_p95": {
+   "value": -0.19591981721226823,
+   "low": -0.25712673613659526,
+   "high": -0.13515266630957112
+  }
+ },
+ "verdict": {
+  "guardrails_failed": [],
+  "guardrails_not_measured": [
+   "cost_cpu",
+   "cost_gpu",
+   "vram"
+  ],
+  "missing": [
+   "VRAM of G-r18s2w640: no accepted cost_gpu.json",
+   "cost cpu of G-r18s2w640: not measured (run cost.py)",
+   "cost gpu of G-r18s2w640: not measured (run cost.py)"
+  ],
+  "guardrails_hold": null,
+  "rule_a": null,
+  "rule_b": null,
+  "beats_baseline": "incomplete"
+ }
+}

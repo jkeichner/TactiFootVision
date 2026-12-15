@@ -1,0 +1,9 @@
+{
+ "row": "B0",
+ "config": "EstimatorConfig(instance_conf=0.1, min_confidence=0.3, ransac_threshold=2.0, smoothing_window=1, max_age=50, refine_with_lines=True, smooth_final=True)",
+ "commit": "20bffc27e5a84ca011d0c719c02ac48dba40d01d",
+ "weights": null,
+ "units": 85,
+ "cuts": true,
+ "wall_seconds": 2209.4
+}

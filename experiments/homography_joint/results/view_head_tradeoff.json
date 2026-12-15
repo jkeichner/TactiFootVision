@@ -1,0 +1,5 @@
+{
+ "note": "Descriptive, computed after the bar of VIEW_RULE.md was applied (works = false); decides nothing. SN-Calib valid, the head of view_head.json.",
+ "auc_opposite_vs_main": 0.9247,
+ "recall_at_main_false_alarms": {"0.01": 0.16, "0.02": 0.34, "0.05": 0.58, "0.10": 0.72, "0.20": 0.92}
+}

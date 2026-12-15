@@ -1,0 +1,38 @@
+{
+ "a": "P-final",
+ "b": "P-final-merge",
+ "splits": {
+  "valid": {
+   "commit_a": "2fd6084caebe6a67836e4a032ead52d7e31f099c",
+   "commit_b": "ebd8de5f64e4f43197bc6c6b370d3b8501e6a47e",
+   "causal": {
+    "frames": 60500,
+    "availability_mismatches": 0,
+    "frames_over_1um": 0,
+    "max_m": 0.0
+   },
+   "final": {
+    "frames": 60500,
+    "availability_mismatches": 0,
+    "frames_over_1um": 0,
+    "max_m": 0.0
+   }
+  },
+  "calib-valid": {
+   "commit_a": "2fd6084caebe6a67836e4a032ead52d7e31f099c",
+   "commit_b": "ebd8de5f64e4f43197bc6c6b370d3b8501e6a47e",
+   "causal": {
+    "frames": 3212,
+    "availability_mismatches": 0,
+    "frames_over_1um": 0,
+    "max_m": 0.0
+   },
+   "final": {
+    "frames": 3212,
+    "availability_mismatches": 0,
+    "frames_over_1um": 0,
+    "max_m": 0.0
+   }
+  }
+ }
+}

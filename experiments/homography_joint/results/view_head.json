@@ -1,0 +1,118 @@
+{
+ "rule": "VIEW_RULE.md",
+ "weights": "/mnt/storage/tactifoot_research/homography_bench/joint/package_runs/lines-r18s2w640/weights/final.pt",
+ "features": "layer4 avg-pooled to 3x4 + layer3 global mean, 6400 numbers",
+ "train_images": {
+  "main": 12116,
+  "along": 2020,
+  "opposite": 540
+ },
+ "valid_images": {
+  "main": 2282,
+  "along": 200,
+  "opposite": 50
+ },
+ "cv_log_loss": {
+  "0.001": 0.29237562653464383,
+  "0.01": 0.28242553612448107,
+  "0.1": 0.3586742499506318,
+  "1.0": 0.5973119848260693
+ },
+ "C": 0.01,
+ "threshold": 0.9039387702941895,
+ "train_out_of_fold": {
+  "main": {
+   "flagged": 121,
+   "images": 12116,
+   "share": 0.00998679432155827,
+   "ci95": [
+    0.008365035568342536,
+    0.01191918992846594
+   ]
+  },
+  "along": {
+   "flagged": 27,
+   "images": 2020,
+   "share": 0.013366336633663366,
+   "ci95": [
+    0.009202248825901985,
+    0.01937785349040577
+   ]
+  },
+  "opposite": {
+   "flagged": 102,
+   "images": 540,
+   "share": 0.18888888888888888,
+   "ci95": [
+    0.158115674278573,
+    0.22405737022556202
+   ]
+  }
+ },
+ "valid": {
+  "main": {
+   "flagged": 26,
+   "images": 2282,
+   "share": 0.011393514460999123,
+   "ci95": [
+    0.0077870127142738565,
+    0.01664232657152792
+   ]
+  },
+  "along": {
+   "flagged": 2,
+   "images": 200,
+   "share": 0.01,
+   "ci95": [
+    0.0027466006037749346,
+    0.03572248519617954
+   ]
+  },
+  "opposite": {
+   "flagged": 8,
+   "images": 50,
+   "share": 0.16,
+   "ci95": [
+    0.08337321362087696,
+    0.2851448096176598
+   ]
+  }
+ },
+ "bar": {
+  "recall": 0.8,
+  "main_false_alarms": 0.02
+ },
+ "works": false,
+ "valid_by_threshold": {
+  "0.10": {
+   "main": 0.10955302366345311,
+   "along": 0.125,
+   "opposite": 0.72
+  },
+  "0.20": {
+   "main": 0.06617002629272568,
+   "along": 0.09,
+   "opposite": 0.64
+  },
+  "0.30": {
+   "main": 0.04820333041191937,
+   "along": 0.075,
+   "opposite": 0.58
+  },
+  "0.50": {
+   "main": 0.030236634531113058,
+   "along": 0.05,
+   "opposite": 0.42
+  },
+  "0.70": {
+   "main": 0.017090271691498685,
+   "along": 0.03,
+   "opposite": 0.28
+  },
+  "0.90": {
+   "main": 0.011393514460999123,
+   "along": 0.01,
+   "opposite": 0.16
+  }
+ }
+}

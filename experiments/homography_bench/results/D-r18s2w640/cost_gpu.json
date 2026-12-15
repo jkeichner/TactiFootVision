@@ -1,0 +1,254 @@
+{
+ "method": "D-r18s2w640",
+ "device": "gpu",
+ "clips": [
+  "SNGS-027",
+  "SNGS-049",
+  "SNGS-079"
+ ],
+ "frames": 500,
+ "warmup": 50,
+ "commit": "1e38514f3b1da870869200e4cbd22e45996d83e7",
+ "gpu_name": "NVIDIA GeForce RTX 4070 Ti SUPER",
+ "summary": {
+  "p50": 6.714388507532136,
+  "p95": 10.077727163604981,
+  "lowest_p50": 6.6089216124747034,
+  "highest_p50": 6.793187619993708,
+  "stage_mean_ms": {
+   "network": 0.0,
+   "ransac": 0.0,
+   "masks": 0.0,
+   "refinement": 0.0,
+   "smoothing": 0.029549508006311953,
+   "line_net": 2.935109536148957,
+   "solver": 4.492623206097051,
+   "other": 0.17209380376152694
+  },
+  "smoothing_whole_clip_s": [
+   0.004902619999484159,
+   0.004979283003194723,
+   0.004892851000477094
+  ],
+  "vram_gb": 0.228589568,
+  "vram_allocated_gb": 0.20284928,
+  "ram_peak_gb": 5.46896,
+  "weights_mb": 129.414762,
+  "startup_s": 0.28952302100515226,
+  "training_gpu_hours": 0.5280277777777778,
+  "load_before_1min": 0.9423828125,
+  "max_load_1min": 1.03564453125,
+  "own_threads": 1,
+  "max_background_load_1min": 0.9423828125,
+  "line_weights_mb": 48.250067
+ },
+ "runs": [
+  {
+   "p50": 6.732377475409903,
+   "p95": 9.841576050756977,
+   "mean": 7.560584466104046,
+   "stage_median_ms": {
+    "network": 0.0,
+    "ransac": 0.0,
+    "masks": 0.0,
+    "refinement": 0.0,
+    "smoothing": 0.03097547304643664,
+    "line_net": 2.90793699605274,
+    "solver": 3.576579998480156,
+    "other": 0.0
+   },
+   "stage_mean_ms": {
+    "network": 0.0,
+    "ransac": 0.0,
+    "masks": 0.0,
+    "refinement": 0.0,
+    "smoothing": 0.033681240005535074,
+    "line_net": 2.924072159919888,
+    "solver": 4.43516535811068,
+    "other": 0.16766570806794334
+   },
+   "finish_s": [
+    0.005172903998754919,
+    0.005042140001023654,
+    0.006625576002988964
+   ],
+   "load_1min": [
+    0.947265625,
+    0.95166015625
+   ]
+  },
+  {
+   "p50": 6.669988943945999,
+   "p95": 9.856035590956829,
+   "mean": 7.550561586016555,
+   "stage_median_ms": {
+    "network": 0.0,
+    "ransac": 0.0,
+    "masks": 0.0,
+    "refinement": 0.0,
+    "smoothing": 0.02970094010924006,
+    "line_net": 2.8648659972532187,
+    "solver": 3.594332501961617,
+    "other": 0.0
+   },
+   "stage_mean_ms": {
+    "network": 0.0,
+    "ransac": 0.0,
+    "masks": 0.0,
+    "refinement": 0.0,
+    "smoothing": 0.029705360007938,
+    "line_net": 2.905391314139706,
+    "solver": 4.446747110065189,
+    "other": 0.1687178018037221
+   },
+   "finish_s": [
+    0.00496005699824309,
+    0.0048512740031583235,
+    0.0050413490025675856
+   ],
+   "load_1min": [
+    0.95166015625,
+    1.03564453125
+   ]
+  },
+  {
+   "p50": 6.714388507532136,
+   "p95": 10.077727163604981,
+   "mean": 7.629376054013846,
+   "stage_median_ms": {
+    "network": 0.0,
+    "ransac": 0.0,
+    "masks": 0.0,
+    "refinement": 0.0,
+    "smoothing": 0.029475006026970448,
+    "line_net": 2.895494006224908,
+    "solver": 3.6187484984111506,
+    "other": 0.0
+   },
+   "stage_mean_ms": {
+    "network": 0.0,
+    "ransac": 0.0,
+    "masks": 0.0,
+    "refinement": 0.0,
+    "smoothing": 0.029549508006311953,
+    "line_net": 2.935109536148957,
+    "solver": 4.492623206097051,
+    "other": 0.17209380376152694
+   },
+   "finish_s": [
+    0.004902619999484159,
+    0.004979283003194723,
+    0.004892851000477094
+   ],
+   "load_1min": [
+    1.03564453125,
+    1.03564453125
+   ]
+  },
+  {
+   "p50": 6.793187619993708,
+   "p95": 10.368090442990974,
+   "mean": 7.6861076561617665,
+   "stage_median_ms": {
+    "network": 0.0,
+    "ransac": 0.0,
+    "masks": 0.0,
+    "refinement": 0.0,
+    "smoothing": 0.029854580842259667,
+    "line_net": 2.8796890001103748,
+    "solver": 3.628005499194842,
+    "other": 0.0
+   },
+   "stage_mean_ms": {
+    "network": 0.0,
+    "ransac": 0.0,
+    "masks": 0.0,
+    "refinement": 0.0,
+    "smoothing": 0.02986379600770305,
+    "line_net": 2.9942334919178393,
+    "solver": 4.485615875921212,
+    "other": 0.17639449231501203
+   },
+   "finish_s": [
+    0.004985715000657365,
+    0.005073309002909809,
+    0.004872874000284355
+   ],
+   "load_1min": [
+    1.03564453125,
+    1.03271484375
+   ]
+  },
+  {
+   "p50": 6.6089216124747034,
+   "p95": 9.771869352036315,
+   "mean": 7.491557367960922,
+   "stage_median_ms": {
+    "network": 0.0,
+    "ransac": 0.0,
+    "masks": 0.0,
+    "refinement": 0.0,
+    "smoothing": 0.029537461061605035,
+    "line_net": 2.8552289986691903,
+    "solver": 3.563651000149548,
+    "other": 0.0
+   },
+   "stage_mean_ms": {
+    "network": 0.0,
+    "ransac": 0.0,
+    "masks": 0.0,
+    "refinement": 0.0,
+    "smoothing": 0.029490859989891753,
+    "line_net": 2.8898699960118392,
+    "solver": 4.405299142075819,
+    "other": 0.16689736988337245
+   },
+   "finish_s": [
+    0.004896708996966481,
+    0.004932755997288041,
+    0.004915965000691358
+   ],
+   "load_1min": [
+    1.03271484375,
+    1.02978515625
+   ]
+  }
+ ],
+ "note": "ram_peak_gb includes the decoded frames held in memory (about 3.4 GB for 550 1080p frames)",
+ "threads": {
+  "protocol": "gpu-capped1: every CPU pool at 1 thread (torch intra- and inter-op, OpenCV, BLAS), OMP_WAIT_POLICY=PASSIVE",
+  "limits": {
+   "torch": 1,
+   "opencv": 1,
+   "blas": 1
+  },
+  "torch_intra_op": 1,
+  "torch_inter_op": 1,
+  "opencv": 1,
+  "omp_wait_policy": "PASSIVE",
+  "pools": [
+   {
+    "api": "openblas",
+    "threads": 1,
+    "library": "libscipy_openblas-5f890258.so"
+   },
+   {
+    "api": "openblas",
+    "threads": 1,
+    "library": "libopenblasp-r0-59ffcd50.3.15.so"
+   },
+   {
+    "api": "openmp",
+    "threads": 1,
+    "library": "libgomp.so.1"
+   },
+   {
+    "api": "openblas",
+    "threads": 1,
+    "library": "libscipy_openblas64_-fdde5778.so"
+   }
+  ]
+ },
+ "note_joint": "cost.py loads the keypoint model in every run; a lines-only configuration (keypoints=False) never calls it, so its time is 0 but its weights_mb, start-up and VRAM are counted. The line network loads on the first warm-up frame, so startup_s leaves it out.",
+ "protocol_label_note": "protocol label added by the joint thread after the measurement (cost_joint.py at 1e38514 set these limits but wrote no label); numbers untouched"
+}

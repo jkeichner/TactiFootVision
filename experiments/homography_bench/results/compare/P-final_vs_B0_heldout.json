@@ -1,0 +1,212 @@
+{
+ "base": "B0",
+ "candidate": "P-final",
+ "splits": [
+  "test",
+  "calib-test"
+ ],
+ "headline": {
+  "A2_auc5": {
+   "base": 0.8302955314109126,
+   "cand": 0.8978853055790117,
+   "diff": {
+    "value": 0.06758977416809896,
+    "low": 0.03911749183215917,
+    "high": 0.10721634303077966
+   },
+   "min_effect": 0.02,
+   "verdict": "improves"
+  },
+  "A3_p90": {
+   "base": 2.921275598569699,
+   "cand": 1.101642611417923,
+   "diff": {
+    "value": -1.8196329871517765,
+    "low": -2.891393911045594,
+    "high": -0.8957773010896006
+   },
+   "min_effect": 0.24283542754947254,
+   "verdict": "improves"
+  },
+  "B1_acc@5_mean": {
+   "base": 0.4849652061507099,
+   "cand": 0.6421356042179891,
+   "diff": {
+    "value": 0.1571703980672792,
+    "low": 0.1376262492231355,
+    "high": 0.18243142327892162
+   },
+   "min_effect": 0.02,
+   "verdict": "improves"
+  },
+  "jitter_p95": {
+   "metric": "D1b",
+   "base": {
+    "value": 0.18548313875563108,
+    "low": 0.10554407790067756,
+    "high": 0.3240006775908215
+   },
+   "cand": {
+    "value": 0.03854938118154417,
+    "low": 0.034073617981457034,
+    "high": 0.04432493567367025
+   },
+   "diff": {
+    "value": -0.14693375757408692,
+    "low": -0.2850557774246903,
+    "high": -0.06905965438416094
+   },
+   "min_effect": 0.03709662775112622,
+   "verdict": "improves"
+  },
+  "cost_gpu_p50": {
+   "base": 84.55343957578947,
+   "cand": 6.158514451103084,
+   "verdict": "improves"
+  }
+ },
+ "guardrails": {
+  "C1_availability": {
+   "base": 0.9946445982751739,
+   "cand": 0.9985638926165256,
+   "limit": "no more than 1 point below B0",
+   "holds": true
+  },
+  "C1c_valid": {
+   "base": 0.9495579572773194,
+   "cand": 0.9985638926165256,
+   "limit": "no more than 1 point below B0",
+   "holds": true
+  },
+  "D1_coverage": {
+   "base": 0.949901985597308,
+   "cand": 0.9988636273703104,
+   "limit": "no more than 1 point below B0",
+   "holds": true
+  },
+  "F1b_coverage": {
+   "base": 0.9443399924644894,
+   "cand": 0.9989519640053149,
+   "limit": "no more than 1 point below B0",
+   "holds": true
+  },
+  "C2_gross": {
+   "base": 0.006988051881673681,
+   "cand": 0.0033374339767780095,
+   "limit": "no more than 0.3 points above B0",
+   "holds": true
+  },
+  "C3_beyond_horizon": {
+   "base": 0.0063420661564433465,
+   "cand": 0.0,
+   "limit": "at most 0.5%",
+   "holds": true
+  },
+  "D3_motion_p90": {
+   "base": 2.891388087892177,
+   "cand": 1.3392552243297997,
+   "limit": "at most 10% above B0",
+   "holds": true
+  },
+  "A6_penalty_p90": {
+   "base": 1.4128221537934358,
+   "cand": 0.9872688994714025,
+   "limit": "at most 10% above B0",
+   "holds": true
+  },
+  "A6_far_p90": {
+   "base": 3.3632127442687603,
+   "cand": 1.2143855781396722,
+   "limit": "at most 10% above B0",
+   "holds": true
+  },
+  "F1_speed_mae": {
+   "base": 1.391402504147997,
+   "cand": 1.045215544467305,
+   "limit": "at most 5% above B0",
+   "holds": true
+  },
+  "A9_iou": {
+   "base": 0.9094123894033419,
+   "cand": 0.9657906575181977,
+   "limit": "no more than 2 points below B0",
+   "holds": true
+  },
+  "H1_worst_view@10": {
+   "base": 0.05209571633531461,
+   "cand": 0.21528532144565143,
+   "limit": "no more than 2 points below B0",
+   "holds": true
+  },
+  "F3_implausible_speed": {
+   "base": 0.012638446379008444,
+   "cand": 0.007604337932344487,
+   "limit": "no more than 0.1 point above B0",
+   "holds": true
+  },
+  "causal_track": {
+   "base": [
+    0.8303707904638439,
+    2.9212207369596364,
+    2.9308447576573604
+   ],
+   "cand": [
+    0.896776649939592,
+    1.1091550856305672,
+    1.3452136827149606
+   ],
+   "limit": "AUC5 -0.01, p90 +5%, D3 +10% at most",
+   "holds": true
+  },
+  "cost_cpu": {
+   "base": 407.17209306028656,
+   "cand": 119.36272137080334,
+   "limit": "at most 1.25 x B0",
+   "holds": true
+  },
+  "cost_gpu": {
+   "base": 84.55343957578947,
+   "cand": 6.158514451103084,
+   "limit": "at most 84.6 ms per frame (gpu-v2)",
+   "holds": true
+  },
+  "vram": {
+   "base": 0.4194304,
+   "cand": 0.228589568,
+   "limit": "at most 6 GB",
+   "holds": true
+  },
+  "seeds": {
+   "base": null,
+   "cand": 0.0,
+   "limit": "AUC5 spread over 3 seeds at most 0.005",
+   "holds": true
+  }
+ },
+ "shared_smoother": {
+  "A2_auc5": {
+   "value": 0.06655207039871051,
+   "low": 0.03823206085570073,
+   "high": 0.10620726196084516
+  },
+  "A3_p90": {
+   "value": -1.8092255712749854,
+   "low": -2.8807200361158336,
+   "high": -0.8721183902635744
+  },
+  "D1b_p95": {
+   "value": -0.11356178579163634,
+   "low": -0.24983095485348622,
+   "high": -0.038011217537898705
+  }
+ },
+ "verdict": {
+  "guardrails_failed": [],
+  "guardrails_not_measured": [],
+  "missing": [],
+  "guardrails_hold": true,
+  "rule_a": true,
+  "rule_b": true,
+  "beats_baseline": true
+ }
+}

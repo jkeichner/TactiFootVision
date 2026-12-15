@@ -1,0 +1,262 @@
+{
+ "gsr_valid_frames": 290,
+ "calib_train_images": 16463,
+ "similarity_quantiles_best_match": {
+  "0.5": 0.9336493015289307,
+  "0.9": 0.9495723843574524,
+  "0.99": 0.9573937058448792,
+  "1.0": 0.9595893621444702
+ },
+ "top50": [
+  {
+   "gsr": "<checkout>/data/SoccerNetGS/valid/SNGS-079/img1/000746.jpg",
+   "calib": "<checkout>/data/SoccerNetCalibration/train/01666.jpg",
+   "cosine": 0.9596
+  },
+  {
+   "gsr": "<checkout>/data/SoccerNetGS/valid/SNGS-086/img1/000695.jpg",
+   "calib": "<checkout>/data/SoccerNetCalibration/train/02853.jpg",
+   "cosine": 0.9592
+  },
+  {
+   "gsr": "<checkout>/data/SoccerNetGS/valid/SNGS-079/img1/000643.jpg",
+   "calib": "<checkout>/data/SoccerNetCalibration/train/02853.jpg",
+   "cosine": 0.9579
+  },
+  {
+   "gsr": "<checkout>/data/SoccerNetGS/valid/SNGS-026/img1/000501.jpg",
+   "calib": "<checkout>/data/SoccerNetCalibration/train/13637.jpg",
+   "cosine": 0.9573
+  },
+  {
+   "gsr": "<checkout>/data/SoccerNetGS/valid/SNGS-082/img1/000735.jpg",
+   "calib": "<checkout>/data/SoccerNetCalibration/train/14051.jpg",
+   "cosine": 0.9554
+  },
+  {
+   "gsr": "<checkout>/data/SoccerNetGS/valid/SNGS-079/img1/000746.jpg",
+   "calib": "<checkout>/data/SoccerNetCalibration/train/15902.jpg",
+   "cosine": 0.9552
+  },
+  {
+   "gsr": "<checkout>/data/SoccerNetGS/valid/SNGS-092/img1/000378.jpg",
+   "calib": "<checkout>/data/SoccerNetCalibration/train/01364.jpg",
+   "cosine": 0.9551
+  },
+  {
+   "gsr": "<checkout>/data/SoccerNetGS/valid/SNGS-029/img1/000316.jpg",
+   "calib": "<checkout>/data/SoccerNetCalibration/train/02853.jpg",
+   "cosine": 0.955
+  },
+  {
+   "gsr": "<checkout>/data/SoccerNetGS/valid/SNGS-092/img1/000365.jpg",
+   "calib": "<checkout>/data/SoccerNetCalibration/train/06179.jpg",
+   "cosine": 0.955
+  },
+  {
+   "gsr": "<checkout>/data/SoccerNetGS/valid/SNGS-086/img1/000545.jpg",
+   "calib": "<checkout>/data/SoccerNetCalibration/train/01883.jpg",
+   "cosine": 0.955
+  },
+  {
+   "gsr": "<checkout>/data/SoccerNetGS/valid/SNGS-032/img1/000238.jpg",
+   "calib": "<checkout>/data/SoccerNetCalibration/train/13649.jpg",
+   "cosine": 0.9544
+  },
+  {
+   "gsr": "<checkout>/data/SoccerNetGS/valid/SNGS-086/img1/000695.jpg",
+   "calib": "<checkout>/data/SoccerNetCalibration/train/15800.jpg",
+   "cosine": 0.9541
+  },
+  {
+   "gsr": "<checkout>/data/SoccerNetGS/valid/SNGS-086/img1/000695.jpg",
+   "calib": "<checkout>/data/SoccerNetCalibration/train/00035.jpg",
+   "cosine": 0.9534
+  },
+  {
+   "gsr": "<checkout>/data/SoccerNetGS/valid/SNGS-079/img1/000643.jpg",
+   "calib": "<checkout>/data/SoccerNetCalibration/train/01666.jpg",
+   "cosine": 0.9533
+  },
+  {
+   "gsr": "<checkout>/data/SoccerNetGS/valid/SNGS-082/img1/000027.jpg",
+   "calib": "<checkout>/data/SoccerNetCalibration/train/03684.jpg",
+   "cosine": 0.9532
+  },
+  {
+   "gsr": "<checkout>/data/SoccerNetGS/valid/SNGS-029/img1/000316.jpg",
+   "calib": "<checkout>/data/SoccerNetCalibration/train/00369.jpg",
+   "cosine": 0.953
+  },
+  {
+   "gsr": "<checkout>/data/SoccerNetGS/valid/SNGS-086/img1/000695.jpg",
+   "calib": "<checkout>/data/SoccerNetCalibration/train/13637.jpg",
+   "cosine": 0.9529
+  },
+  {
+   "gsr": "<checkout>/data/SoccerNetGS/valid/SNGS-079/img1/000746.jpg",
+   "calib": "<checkout>/data/SoccerNetCalibration/train/15942.jpg",
+   "cosine": 0.9529
+  },
+  {
+   "gsr": "<checkout>/data/SoccerNetGS/valid/SNGS-086/img1/000532.jpg",
+   "calib": "<checkout>/data/SoccerNetCalibration/train/01125.jpg",
+   "cosine": 0.9527
+  },
+  {
+   "gsr": "<checkout>/data/SoccerNetGS/valid/SNGS-084/img1/000433.jpg",
+   "calib": "<checkout>/data/SoccerNetCalibration/train/13649.jpg",
+   "cosine": 0.9525
+  },
+  {
+   "gsr": "<checkout>/data/SoccerNetGS/valid/SNGS-089/img1/000738.jpg",
+   "calib": "<checkout>/data/SoccerNetCalibration/train/02853.jpg",
+   "cosine": 0.9524
+  },
+  {
+   "gsr": "<checkout>/data/SoccerNetGS/valid/SNGS-029/img1/000055.jpg",
+   "calib": "<checkout>/data/SoccerNetCalibration/train/14642.jpg",
+   "cosine": 0.9522
+  },
+  {
+   "gsr": "<checkout>/data/SoccerNetGS/valid/SNGS-086/img1/000695.jpg",
+   "calib": "<checkout>/data/SoccerNetCalibration/train/01458.jpg",
+   "cosine": 0.9522
+  },
+  {
+   "gsr": "<checkout>/data/SoccerNetGS/valid/SNGS-096/img1/000725.jpg",
+   "calib": "<checkout>/data/SoccerNetCalibration/train/07505.jpg",
+   "cosine": 0.9522
+  },
+  {
+   "gsr": "<checkout>/data/SoccerNetGS/valid/SNGS-085/img1/000417.jpg",
+   "calib": "<checkout>/data/SoccerNetCalibration/train/03684.jpg",
+   "cosine": 0.9522
+  },
+  {
+   "gsr": "<checkout>/data/SoccerNetGS/valid/SNGS-079/img1/000643.jpg",
+   "calib": "<checkout>/data/SoccerNetCalibration/train/15902.jpg",
+   "cosine": 0.952
+  },
+  {
+   "gsr": "<checkout>/data/SoccerNetGS/valid/SNGS-086/img1/000695.jpg",
+   "calib": "<checkout>/data/SoccerNetCalibration/train/03697.jpg",
+   "cosine": 0.9519
+  },
+  {
+   "gsr": "<checkout>/data/SoccerNetGS/valid/SNGS-086/img1/000545.jpg",
+   "calib": "<checkout>/data/SoccerNetCalibration/train/00779.jpg",
+   "cosine": 0.9517
+  },
+  {
+   "gsr": "<checkout>/data/SoccerNetGS/valid/SNGS-084/img1/000434.jpg",
+   "calib": "<checkout>/data/SoccerNetCalibration/train/13649.jpg",
+   "cosine": 0.9515
+  },
+  {
+   "gsr": "<checkout>/data/SoccerNetGS/valid/SNGS-085/img1/000376.jpg",
+   "calib": "<checkout>/data/SoccerNetCalibration/train/06784.jpg",
+   "cosine": 0.9513
+  },
+  {
+   "gsr": "<checkout>/data/SoccerNetGS/valid/SNGS-086/img1/000532.jpg",
+   "calib": "<checkout>/data/SoccerNetCalibration/train/03684.jpg",
+   "cosine": 0.9513
+  },
+  {
+   "gsr": "<checkout>/data/SoccerNetGS/valid/SNGS-032/img1/000238.jpg",
+   "calib": "<checkout>/data/SoccerNetCalibration/train/14051.jpg",
+   "cosine": 0.9513
+  },
+  {
+   "gsr": "<checkout>/data/SoccerNetGS/valid/SNGS-084/img1/000433.jpg",
+   "calib": "<checkout>/data/SoccerNetCalibration/train/01666.jpg",
+   "cosine": 0.9512
+  },
+  {
+   "gsr": "<checkout>/data/SoccerNetGS/valid/SNGS-088/img1/000056.jpg",
+   "calib": "<checkout>/data/SoccerNetCalibration/train/13174.jpg",
+   "cosine": 0.9511
+  },
+  {
+   "gsr": "<checkout>/data/SoccerNetGS/valid/SNGS-079/img1/000746.jpg",
+   "calib": "<checkout>/data/SoccerNetCalibration/train/02853.jpg",
+   "cosine": 0.9511
+  },
+  {
+   "gsr": "<checkout>/data/SoccerNetGS/valid/SNGS-086/img1/000532.jpg",
+   "calib": "<checkout>/data/SoccerNetCalibration/train/15771.jpg",
+   "cosine": 0.9509
+  },
+  {
+   "gsr": "<checkout>/data/SoccerNetGS/valid/SNGS-084/img1/000433.jpg",
+   "calib": "<checkout>/data/SoccerNetCalibration/train/13637.jpg",
+   "cosine": 0.9509
+  },
+  {
+   "gsr": "<checkout>/data/SoccerNetGS/valid/SNGS-029/img1/000055.jpg",
+   "calib": "<checkout>/data/SoccerNetCalibration/train/16068.jpg",
+   "cosine": 0.9508
+  },
+  {
+   "gsr": "<checkout>/data/SoccerNetGS/valid/SNGS-087/img1/000173.jpg",
+   "calib": "<checkout>/data/SoccerNetCalibration/train/15832.jpg",
+   "cosine": 0.9508
+  },
+  {
+   "gsr": "<checkout>/data/SoccerNetGS/valid/SNGS-092/img1/000378.jpg",
+   "calib": "<checkout>/data/SoccerNetCalibration/train/06179.jpg",
+   "cosine": 0.9508
+  },
+  {
+   "gsr": "<checkout>/data/SoccerNetGS/valid/SNGS-033/img1/000646.jpg",
+   "calib": "<checkout>/data/SoccerNetCalibration/train/07547.jpg",
+   "cosine": 0.9507
+  },
+  {
+   "gsr": "<checkout>/data/SoccerNetGS/valid/SNGS-029/img1/000055.jpg",
+   "calib": "<checkout>/data/SoccerNetCalibration/train/15236.jpg",
+   "cosine": 0.9507
+  },
+  {
+   "gsr": "<checkout>/data/SoccerNetGS/valid/SNGS-032/img1/000238.jpg",
+   "calib": "<checkout>/data/SoccerNetCalibration/train/13632.jpg",
+   "cosine": 0.9507
+  },
+  {
+   "gsr": "<checkout>/data/SoccerNetGS/valid/SNGS-024/img1/000546.jpg",
+   "calib": "<checkout>/data/SoccerNetCalibration/train/06132.jpg",
+   "cosine": 0.9507
+  },
+  {
+   "gsr": "<checkout>/data/SoccerNetGS/valid/SNGS-029/img1/000316.jpg",
+   "calib": "<checkout>/data/SoccerNetCalibration/train/11327.jpg",
+   "cosine": 0.9507
+  },
+  {
+   "gsr": "<checkout>/data/SoccerNetGS/valid/SNGS-089/img1/000030.jpg",
+   "calib": "<checkout>/data/SoccerNetCalibration/train/15939.jpg",
+   "cosine": 0.9506
+  },
+  {
+   "gsr": "<checkout>/data/SoccerNetGS/valid/SNGS-081/img1/000146.jpg",
+   "calib": "<checkout>/data/SoccerNetCalibration/train/01666.jpg",
+   "cosine": 0.9506
+  },
+  {
+   "gsr": "<checkout>/data/SoccerNetGS/valid/SNGS-021/img1/000476.jpg",
+   "calib": "<checkout>/data/SoccerNetCalibration/train/07537.jpg",
+   "cosine": 0.9506
+  },
+  {
+   "gsr": "<checkout>/data/SoccerNetGS/valid/SNGS-081/img1/000146.jpg",
+   "calib": "<checkout>/data/SoccerNetCalibration/train/02853.jpg",
+   "cosine": 0.9505
+  },
+  {
+   "gsr": "<checkout>/data/SoccerNetGS/valid/SNGS-084/img1/000434.jpg",
+   "calib": "<checkout>/data/SoccerNetCalibration/train/13637.jpg",
+   "cosine": 0.9505
+  }
+ ]
+}

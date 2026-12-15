@@ -1,0 +1,34 @@
+[
+ {
+  "method": "B0-single",
+  "split": "test",
+  "track": "causal",
+  "new": {
+   "frames": 7260,
+   "availability": 0.8550964187327824,
+   "median_m": 0.40370231495973924,
+   "p90_m": 1.2288533123034853
+  },
+  "old": {
+   "availability": 0.855,
+   "median_m": 0.46,
+   "p90_m": 1.47
+  }
+ },
+ {
+  "method": "B0",
+  "split": "test",
+  "track": "final",
+  "new": {
+   "frames": 7260,
+   "availability": 0.9502754820936639,
+   "median_m": 0.3934663994343077,
+   "p90_m": 1.1761893152997305
+  },
+  "old": {
+   "availability": 0.855,
+   "median_m": 0.46,
+   "p90_m": 1.47
+  }
+ }
+]

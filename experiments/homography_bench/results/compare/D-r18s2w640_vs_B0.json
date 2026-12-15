@@ -1,0 +1,239 @@
+{
+ "base": "B0",
+ "candidate": "D-r18s2w640",
+ "splits": [
+  "valid",
+  "calib-valid"
+ ],
+ "headline": {
+  "A2_auc5": {
+   "base": 0.8188650920496169,
+   "cand": 0.8828766985766389,
+   "diff": {
+    "value": 0.06401160652702179,
+    "low": 0.04251626853120707,
+    "high": 0.08623486683106256
+   },
+   "min_effect": 0.02,
+   "verdict": "improves"
+  },
+  "A3_p90": {
+   "base": 2.4283542754947254,
+   "cand": 1.1474074734678212,
+   "diff": {
+    "value": -1.2809468020269041,
+    "low": -2.352267029182391,
+    "high": -0.5073166834370554
+   },
+   "min_effect": 0.24283542754947254,
+   "verdict": "improves"
+  },
+  "B1_acc@5_mean": {
+   "base": 0.47270859290338385,
+   "cand": 0.6600438925306372,
+   "diff": {
+    "value": 0.18733529962725343,
+    "low": 0.16208563291245376,
+    "high": 0.21419935776288068
+   },
+   "min_effect": 0.02,
+   "verdict": "improves"
+  },
+  "jitter_p95": {
+   "metric": "D1b",
+   "base": {
+    "value": 0.2557774296781616,
+    "low": 0.1985216377082783,
+    "high": 0.31378487838623775
+   },
+   "cand": {
+    "value": 0.06847649134132701,
+    "low": 0.05433891573130952,
+    "high": 0.09125224388770696
+   },
+   "diff": {
+    "value": -0.18730093833683456,
+    "low": -0.24801459109431037,
+    "high": -0.12586237088495178
+   },
+   "min_effect": 0.05115548593563232,
+   "verdict": "improves"
+  },
+  "cost_gpu_p50": {
+   "verdict": "not measured"
+  }
+ },
+ "guardrails": {
+  "C1_availability": {
+   "base": 0.9945071128714766,
+   "cand": 0.9982799598418259,
+   "limit": "no more than 1 point below B0",
+   "holds": true
+  },
+  "C1c_valid": {
+   "base": 0.9864084653068586,
+   "cand": 0.9973304346044446,
+   "limit": "no more than 1 point below B0",
+   "holds": true
+  },
+  "D1_coverage": {
+   "base": 0.9867560237277359,
+   "cand": 0.9972005603072829,
+   "limit": "no more than 1 point below B0",
+   "holds": true
+  },
+  "F1b_coverage": {
+   "base": 0.9853900217246656,
+   "cand": 0.9979657246957978,
+   "limit": "no more than 1 point below B0",
+   "holds": true
+  },
+  "C2_gross": {
+   "base": 0.012367887493806837,
+   "cand": 0.0010037638523395646,
+   "limit": "no more than 0.3 points above B0",
+   "holds": true
+  },
+  "C3_beyond_horizon": {
+   "base": 0.0032995328442685266,
+   "cand": 0.0009495252373813094,
+   "limit": "at most 0.5%",
+   "holds": true
+  },
+  "D3_motion_p90": {
+   "base": 3.924990189978725,
+   "cand": 1.0386308480012767,
+   "limit": "at most 10% above B0",
+   "holds": true
+  },
+  "A6_penalty_p90": {
+   "base": 2.4575366827705976,
+   "cand": 1.0416965691680824,
+   "limit": "at most 10% above B0",
+   "holds": true
+  },
+  "A6_far_p90": {
+   "base": 5.1513842305206206,
+   "cand": 1.5492280992113532,
+   "limit": "at most 10% above B0",
+   "holds": true
+  },
+  "F1_speed_mae": {
+   "base": 1.6959640655768469,
+   "cand": 0.9291120483667078,
+   "limit": "at most 5% above B0",
+   "holds": true
+  },
+  "A9_iou": {
+   "base": 0.9378119756414403,
+   "cand": 0.9639817424332248,
+   "limit": "no more than 2 points below B0",
+   "holds": true
+  },
+  "H1_worst_view@10": {
+   "base": 0.04576917593384659,
+   "cand": 0.18604695371162436,
+   "limit": "no more than 2 points below B0",
+   "holds": true
+  },
+  "F3_implausible_speed": {
+   "base": 0.021096924975229685,
+   "cand": 0.005807662456895389,
+   "limit": "no more than 0.1 point above B0",
+   "holds": true
+  },
+  "C5_final": {
+   "base": [
+    0.16,
+    9.8
+   ],
+   "cand": [
+    0.16,
+    7.24
+   ],
+   "limit": "median within 0.5 s; worst pair not worse",
+   "holds": true
+  },
+  "C5_causal": {
+   "base": [
+    0.0,
+    9.8
+   ],
+   "cand": [
+    0.0,
+    7.16
+   ],
+   "limit": "median within 0.5 s; worst pair not worse",
+   "holds": true
+  },
+  "causal_track": {
+   "base": [
+    0.817824791049502,
+    2.453683246805536,
+    3.8122819102221372
+   ],
+   "cand": [
+    0.882650386124116,
+    1.1478668195346728,
+    1.0485700764855217
+   ],
+   "limit": "AUC5 -0.01, p90 +5%, D3 +10% at most",
+   "holds": true
+  },
+  "cost_cpu": {
+   "holds": null,
+   "limit": "at most 1.25 x B0",
+   "note": "not measured"
+  },
+  "cost_gpu": {
+   "holds": null,
+   "limit": "at most 96.4 ms per frame",
+   "note": "not measured"
+  },
+  "vram": {
+   "holds": null,
+   "limit": "at most 6 GB",
+   "note": "not measured"
+  },
+  "seeds": {
+   "base": null,
+   "cand": 0.0,
+   "limit": "AUC5 spread over 3 seeds at most 0.005",
+   "holds": true
+  }
+ },
+ "shared_smoother": {
+  "A2_auc5": {
+   "value": 0.06401160652702179,
+   "low": 0.04251626853120707,
+   "high": 0.08623486683106256
+  },
+  "A3_p90": {
+   "value": -1.2809468020269041,
+   "low": -2.352267029182391,
+   "high": -0.5073166834370554
+  },
+  "D1b_p95": {
+   "value": -0.19626981310164487,
+   "low": -0.25757856293256,
+   "high": -0.1364569539567897
+  }
+ },
+ "verdict": {
+  "guardrails_failed": [],
+  "guardrails_not_measured": [
+   "cost_cpu",
+   "cost_gpu",
+   "vram"
+  ],
+  "missing": [
+   "VRAM of D-r18s2w640: no accepted cost_gpu.json",
+   "cost cpu of D-r18s2w640: measured under different thread protocols (cpu-v1 and cpu-capped4: torch intra-op 4, OpenCV 4, every BLAS pool 1, torch inter-op 1, OMP_WAIT_POLICY=PASSIVE); remeasure one under the other's",
+   "cost gpu of D-r18s2w640: measured under different thread protocols (gpu-v1 and gpu-capped1: every CPU pool at 1 thread (torch intra- and inter-op, OpenCV, BLAS), OMP_WAIT_POLICY=PASSIVE); remeasure one under the other's"
+  ],
+  "guardrails_hold": null,
+  "rule_a": null,
+  "rule_b": null,
+  "beats_baseline": "incomplete"
+ }
+}

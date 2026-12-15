@@ -1,0 +1,495 @@
+{
+ "method": "G-r18s2w640",
+ "gsr_valid": {
+  "frames": 43500,
+  "frames_with_template": 74,
+  "clips_with_template_after_frame_0": [
+   "SNGS-029",
+   "SNGS-037",
+   "SNGS-080"
+  ],
+  "solve": {
+   "calls": 43500,
+   "p50_ms": 2.4581359975854866,
+   "p95_ms": 5.402020551264284,
+   "p99_ms": 7.524767033901301,
+   "max_ms": 107.00451300363056,
+   "mean_ms": 2.8034055037313577
+  },
+  "template": {
+   "calls": 74,
+   "p50_ms": 27.85662749374751,
+   "p95_ms": 53.654862153052505,
+   "p99_ms": 96.94232273337546,
+   "max_ms": 98.70217899151612,
+   "mean_ms": 27.354537892451106
+  }
+ },
+ "cut_pairs": {
+  "template_at_or_after_cut": {
+   "SNGS-037+SNGS-094": [],
+   "SNGS-049+SNGS-029": [
+    807,
+    808,
+    810,
+    814,
+    822,
+    838
+   ],
+   "SNGS-093+SNGS-051": [],
+   "SNGS-089+SNGS-025": [],
+   "SNGS-082+SNGS-058": [],
+   "SNGS-031+SNGS-023": [],
+   "SNGS-087+SNGS-041": [],
+   "SNGS-044+SNGS-081": [],
+   "SNGS-032+SNGS-055": [],
+   "SNGS-039+SNGS-048": [],
+   "SNGS-024+SNGS-022": [],
+   "SNGS-045+SNGS-038": [],
+   "SNGS-042+SNGS-056": [],
+   "SNGS-021+SNGS-027": [],
+   "SNGS-040+SNGS-083": [],
+   "SNGS-043+SNGS-092": [],
+   "SNGS-047+SNGS-057": [],
+   "SNGS-086+SNGS-095": [],
+   "SNGS-053+SNGS-046": [],
+   "SNGS-091+SNGS-030": []
+  }
+ },
+ "calib_valid": {
+  "images": 3212,
+  "images_with_template": 3212,
+  "solve": {
+   "calls": 3212,
+   "p50_ms": 32.64471650618361,
+   "p95_ms": 56.114147698099245,
+   "p99_ms": 66.54736632641288,
+   "max_ms": 101.61639700527303,
+   "mean_ms": 33.42245839124405
+  },
+  "template": {
+   "calls": 3212,
+   "p50_ms": 24.946110002929345,
+   "p95_ms": 31.99363605162943,
+   "p99_ms": 37.632730120094486,
+   "max_ms": 91.82837700063828,
+   "mean_ms": 22.947517768754974
+  }
+ },
+ "per_clip": {
+  "SNGS-021": {
+   "template": [
+    0
+   ]
+  },
+  "SNGS-022": {
+   "template": [
+    0
+   ]
+  },
+  "SNGS-023": {
+   "template": [
+    0
+   ]
+  },
+  "SNGS-024": {
+   "template": [
+    0
+   ]
+  },
+  "SNGS-025": {
+   "template": [
+    0
+   ]
+  },
+  "SNGS-026": {
+   "template": [
+    0
+   ]
+  },
+  "SNGS-027": {
+   "template": [
+    0
+   ]
+  },
+  "SNGS-028": {
+   "template": [
+    0
+   ]
+  },
+  "SNGS-029": {
+   "template": [
+    0,
+    707,
+    708,
+    710,
+    714,
+    722,
+    738
+   ]
+  },
+  "SNGS-030": {
+   "template": [
+    0
+   ]
+  },
+  "SNGS-031": {
+   "template": [
+    0
+   ]
+  },
+  "SNGS-032": {
+   "template": [
+    0
+   ]
+  },
+  "SNGS-033": {
+   "template": [
+    0
+   ]
+  },
+  "SNGS-034": {
+   "template": [
+    0
+   ]
+  },
+  "SNGS-035": {
+   "template": [
+    0
+   ]
+  },
+  "SNGS-036": {
+   "template": [
+    0
+   ]
+  },
+  "SNGS-037": {
+   "template": [
+    0,
+    1,
+    3,
+    7
+   ]
+  },
+  "SNGS-038": {
+   "template": [
+    0
+   ]
+  },
+  "SNGS-039": {
+   "template": [
+    0
+   ]
+  },
+  "SNGS-040": {
+   "template": [
+    0
+   ]
+  },
+  "SNGS-041": {
+   "template": [
+    0
+   ]
+  },
+  "SNGS-042": {
+   "template": [
+    0
+   ]
+  },
+  "SNGS-043": {
+   "template": [
+    0
+   ]
+  },
+  "SNGS-044": {
+   "template": [
+    0
+   ]
+  },
+  "SNGS-045": {
+   "template": [
+    0
+   ]
+  },
+  "SNGS-046": {
+   "template": [
+    0
+   ]
+  },
+  "SNGS-047": {
+   "template": [
+    0
+   ]
+  },
+  "SNGS-048": {
+   "template": [
+    0
+   ]
+  },
+  "SNGS-049": {
+   "template": [
+    0
+   ]
+  },
+  "SNGS-050": {
+   "template": [
+    0
+   ]
+  },
+  "SNGS-051": {
+   "template": [
+    0
+   ]
+  },
+  "SNGS-052": {
+   "template": [
+    0
+   ]
+  },
+  "SNGS-053": {
+   "template": [
+    0
+   ]
+  },
+  "SNGS-054": {
+   "template": [
+    0
+   ]
+  },
+  "SNGS-055": {
+   "template": [
+    0
+   ]
+  },
+  "SNGS-056": {
+   "template": [
+    0
+   ]
+  },
+  "SNGS-057": {
+   "template": [
+    0
+   ]
+  },
+  "SNGS-058": {
+   "template": [
+    0
+   ]
+  },
+  "SNGS-059": {
+   "template": [
+    0
+   ]
+  },
+  "SNGS-078": {
+   "template": [
+    0
+   ]
+  },
+  "SNGS-079": {
+   "template": [
+    0
+   ]
+  },
+  "SNGS-080": {
+   "template": [
+    0,
+    657,
+    658,
+    660,
+    664,
+    672,
+    688,
+    720
+   ]
+  },
+  "SNGS-081": {
+   "template": [
+    0
+   ]
+  },
+  "SNGS-082": {
+   "template": [
+    0
+   ]
+  },
+  "SNGS-083": {
+   "template": [
+    0
+   ]
+  },
+  "SNGS-084": {
+   "template": [
+    0
+   ]
+  },
+  "SNGS-085": {
+   "template": [
+    0
+   ]
+  },
+  "SNGS-086": {
+   "template": [
+    0
+   ]
+  },
+  "SNGS-087": {
+   "template": [
+    0
+   ]
+  },
+  "SNGS-088": {
+   "template": [
+    0
+   ]
+  },
+  "SNGS-089": {
+   "template": [
+    0
+   ]
+  },
+  "SNGS-090": {
+   "template": [
+    0
+   ]
+  },
+  "SNGS-091": {
+   "template": [
+    0
+   ]
+  },
+  "SNGS-092": {
+   "template": [
+    0
+   ]
+  },
+  "SNGS-093": {
+   "template": [
+    0
+   ]
+  },
+  "SNGS-094": {
+   "template": [
+    0
+   ]
+  },
+  "SNGS-095": {
+   "template": [
+    0
+   ]
+  },
+  "SNGS-096": {
+   "template": [
+    0
+   ]
+  },
+  "SNGS-037+SNGS-094": {
+   "template": [
+    0
+   ]
+  },
+  "SNGS-049+SNGS-029": {
+   "template": [
+    0,
+    807,
+    808,
+    810,
+    814,
+    822,
+    838
+   ]
+  },
+  "SNGS-093+SNGS-051": {
+   "template": [
+    0
+   ]
+  },
+  "SNGS-089+SNGS-025": {
+   "template": [
+    0
+   ]
+  },
+  "SNGS-082+SNGS-058": {
+   "template": [
+    0
+   ]
+  },
+  "SNGS-031+SNGS-023": {
+   "template": [
+    0
+   ]
+  },
+  "SNGS-087+SNGS-041": {
+   "template": [
+    0
+   ]
+  },
+  "SNGS-044+SNGS-081": {
+   "template": [
+    0
+   ]
+  },
+  "SNGS-032+SNGS-055": {
+   "template": [
+    0
+   ]
+  },
+  "SNGS-039+SNGS-048": {
+   "template": [
+    0
+   ]
+  },
+  "SNGS-024+SNGS-022": {
+   "template": [
+    0
+   ]
+  },
+  "SNGS-045+SNGS-038": {
+   "template": [
+    0
+   ]
+  },
+  "SNGS-042+SNGS-056": {
+   "template": [
+    0
+   ]
+  },
+  "SNGS-021+SNGS-027": {
+   "template": [
+    0
+   ]
+  },
+  "SNGS-040+SNGS-083": {
+   "template": [
+    0
+   ]
+  },
+  "SNGS-043+SNGS-092": {
+   "template": [
+    0
+   ]
+  },
+  "SNGS-047+SNGS-057": {
+   "template": [
+    0
+   ]
+  },
+  "SNGS-086+SNGS-095": {
+   "template": [
+    0
+   ]
+  },
+  "SNGS-053+SNGS-046": {
+   "template": [
+    0
+   ]
+  },
+  "SNGS-091+SNGS-030": {
+   "template": [
+    0
+   ]
+  }
+ },
+ "note": "times single-threaded and indicative only (machine shared); counts exact",
+ "load_1min": 1.52099609375
+}

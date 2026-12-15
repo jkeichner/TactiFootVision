@@ -1,0 +1,38 @@
+{
+ "a": "GK-r18s2w640",
+ "b": "P-lines",
+ "splits": {
+  "valid": {
+   "commit_a": "6b4333f7ab9d457f1417d97f026dc753675f562f",
+   "commit_b": "510af71d7e3903d8319bfd31a00d757d05aca410",
+   "causal": {
+    "frames": 60500,
+    "availability_mismatches": 0,
+    "frames_over_1um": 0,
+    "max_m": 0.0
+   },
+   "final": {
+    "frames": 60500,
+    "availability_mismatches": 0,
+    "frames_over_1um": 0,
+    "max_m": 0.0
+   }
+  },
+  "calib-valid": {
+   "commit_a": "6b4333f7ab9d457f1417d97f026dc753675f562f",
+   "commit_b": "510af71d7e3903d8319bfd31a00d757d05aca410",
+   "causal": {
+    "frames": 3212,
+    "availability_mismatches": 0,
+    "frames_over_1um": 0,
+    "max_m": 0.0
+   },
+   "final": {
+    "frames": 3212,
+    "availability_mismatches": 0,
+    "frames_over_1um": 0,
+    "max_m": 6.65941940602578e-13
+   }
+  }
+ }
+}
