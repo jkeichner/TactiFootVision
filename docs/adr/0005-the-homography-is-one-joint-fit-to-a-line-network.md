@@ -21,7 +21,7 @@ The post-process runs the same filter forward over those fits and then backward.
 
 ## The held-out result: confirmed
 
-The single held-out run of the frozen configuration (`docs/research/homography-hill-climb.md`, section 5; freeze commit `a6a0f1d` on the research branch) confirms it. On GSR test and SN-Calib test, the research branch's `compare.py B0 P-final --held-out` gives `beats_baseline = True`; every guardrail holds.
+The single held-out run of the frozen configuration (`docs/research/homography-hill-climb.md`, section 5; freeze: original research commit a6a0f1d (private); records on the branch [`research/homography-benchmark`](https://github.com/jkeichner/TactiFootVision/tree/research/homography-benchmark/experiments)) confirms it. On GSR test and SN-Calib test, the research branch's `compare.py B0 P-final --held-out` gives `beats_baseline = True`; every guardrail holds.
 
 The package's behaviour is the one this run measured, on both tracks: a guard on rejected frames was added after it and removed again (see "Training-run variance"), and the four frozen rows rerun on valid and calib-valid after every later change to `src` equal their frozen records on every frame.
 
