@@ -20,7 +20,7 @@ needs no GPU:
 
 * the SoccerTrack v2 demo match from `tv.data.download_demo`: frames with
   player boxes and a 30-second clip (about 300 MB, CC BY 4.0);
-* a small pitch keypoint dataset, rendered here from the package's synthetic
+* a small pitch-line dataset, rendered here from the package's synthetic
   pitch.
 
 The demo data needs your own free Hugging Face token, as a Colab secret
@@ -57,8 +57,8 @@ from tactifoot_vision.enums import Split, Task
 and lays it out for the package, among others as a YOLO detection dataset of
 frames from its first minutes. A second call does nothing.
 
-`tv.load_dataset` takes a YOLO `data.yaml` (or its folder) or a COCO folder and
-picks the task from the files: detection here, pose further down. `summary()`
+`tv.load_dataset` takes a YOLO `data.yaml` (or its folder) or a COCO folder for
+detection datasets. `summary()`
 counts images and objects per split and class, which is the first thing to
 check for class imbalance. The demo labels only the 22 players: the dataset
 declares the package's four detection classes, and `goalkeeper`, `referee`
@@ -186,71 +186,43 @@ print("YOLO -> COCO identical:        ", same_labels(original, labels_by_image(f
 print("YOLO -> COCO -> YOLO identical:", same_labels(original, labels_by_image(from_yolo)))
 """)
 
-    nb.md(f"""
-## Pose datasets and `flip_idx`
+    nb.md("""
+## Pitch line datasets
 
-A pitch keypoint dataset is a pose task: each image has one `pitch` object
-with 32 landmark keypoints `(x, y, visibility)`, the vertices of
-`tv.SoccerPitch`. `flip_idx` says which landmark takes the place of which when
-the image is mirrored (left corner ↔ right corner). Augmentation needs it to
-flip keypoints correctly, see
-[02_augmentation]({REPO_URL}/notebooks/02_augmentation.ipynb).
+A pitch-line dataset (`Task.LINES`) holds no boxes: each sample's
+`Annotations.lines` maps each visible `PitchMarking` (17 straight lines and
+3 circle arcs) to `(P, 2)` pixel points along its visible part, with a sample
+`weight` and camera `view`. Real training data comes from SoccerNet's Camera
+Calibration and Game State Reconstruction folders through
+`tv.load_pitch_lines(calibration, gamestate)`.
 
-This one is made here, from the package's synthetic pitch:
-`broadcast_homographies` draws random views of a main broadcast camera,
-`synthetic_pitch_clip` renders the pitch markings through them into an image
-sequence, and `Dataset.from_clips(..., task="pose")` projects the pitch
-landmarks into every frame. Any clip with calibration truth gives a dataset
-the same way. The split counts clips, so all frames of a clip land in one
-split. Four clips of eight small frames take seconds on a CPU.
+Any calibrated clip gives a `Task.LINES` dataset the same way through
+`Dataset.from_clips(..., task=Task.LINES)`: `broadcast_homographies` draws
+random views of a main broadcast camera, `synthetic_pitch_clip` renders the
+markings through them into an image sequence, and `from_clips` projects each
+visible marking into frame pixels. The split counts clips, so all frames of a
+clip land in one split. Four clips of eight small frames take seconds on a CPU.
 """)
     nb.code(f"""
 {SYNTHETIC_PITCH_DATASET.strip()}
 print(pitch_data)
-print("flip_idx:", pitch_data.flip_idx)
-print("the pitch's:", list(pitch_data.flip_idx) == list(tv.SoccerPitch().flip_idx))
 pitch_data.summary()
 """)
     nb.code("""
 tv.viz.show_samples(pitch_data, Split.TRAIN, n=3)
 """)
     nb.md("""
-Visibility follows YOLO and COCO: 0 not labelled, 1 occluded, 2 visible. A
-broadcast frame shows only part of the pitch, so most landmarks of an image
-are not labelled. A rendered frame knows every landmark exactly, so it uses
-only 0 and 2; hand-labelled frames also mark landmarks hidden behind players
-as occluded.
+A `lines` dataset has no YOLO or COCO export layout (`tv.train(ModelType.LINES,
+...)` reads it directly). `render_line_targets` turns one sample's polylines
+into the 20 Gaussian heatmaps the line network learns, one channel per marking.
 """)
     nb.code("""
-keypoints = np.concatenate([s.annotations.keypoints for s in pitch_data[Split.TRAIN]])
-visibility = pd.Series(keypoints[..., 2].ravel()).map(
-    {tv.data.NOT_LABELLED: "not labelled", tv.data.OCCLUDED: "occluded", tv.data.VISIBLE: "visible"}
-)
-print("keypoints per object:", keypoints.shape[1])
-visibility.value_counts(normalize=True).round(3).to_frame("share of keypoints")
-""")
-    nb.md("""
-COCO has no field for `flip_idx`; the writer stores it on the category so the
-round trip keeps it. Labelled keypoints come back unchanged; unlabelled ones
-are written as `0 0 0`, so only their visibility is compared.
-""")
-    nb.code("""
-pitch_coco = tv.load_dataset(pitch_data.to_coco(OUT / "pitch_coco"))
-print(pitch_coco)
-print("flip_idx kept:", pitch_coco.flip_idx == pitch_data.flip_idx)
-
-
-def keypoints_by_image(dataset):
-    return {(split, s.image_path.stem): s.annotations.keypoints for split in dataset.split_names for s in dataset[split]}
-
-
-before, after = keypoints_by_image(pitch_data), keypoints_by_image(pitch_coco)
-same = before.keys() == after.keys()
-for key, kp in before.items():
-    labelled = kp[..., 2] > tv.data.NOT_LABELLED
-    same &= np.array_equal(kp[..., 2], after[key][..., 2])
-    same &= np.allclose(kp[labelled], after[key][labelled], atol=1e-3)
-print("keypoints kept:", bool(same))
+line_image, line_labels = pitch_data.read(Split.TRAIN, 0)
+print("markings in view:", sorted(line_labels.lines)[:6], f"({len(line_labels.lines)} total)")
+targets = tv.data.render_line_targets(line_labels.lines, (160, 90), stride=4)
+print("target heatmaps:", targets.shape, targets.dtype, "max:", float(targets.max()))
+tv.show([line_image, (targets.max(axis=0) * 255).astype(np.uint8)],
+        titles=["frame", "combined target heatmaps (stride 4)"], cols=2, width=12)
 """)
 
     nb.md("""
@@ -288,6 +260,6 @@ print([path.name for path in paths])
 
 {DEMO_ATTRIBUTION}
 
-The pitch keypoint frames are rendered by `tactifoot_vision`.
+The pitch line frames are rendered by `tactifoot_vision`.
 """)
     return nb

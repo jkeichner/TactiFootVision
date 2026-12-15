@@ -18,7 +18,7 @@ frame = tv.VideoReader(VIDEO).read(frame_result.index)
 
 standard = tv.viz.FrameAnnotator().annotate(frame, frame_result)
 game = tv.viz.FrameAnnotator(
-    style=AnnotatorStyle.VIDEO_GAME, draw_keypoints=False
+    style=AnnotatorStyle.VIDEO_GAME, draw_line_points=False
 ).annotate(frame, frame_result)
 # The ball's last second, from the frames before this one (ADR 0003).
 trail = tv.viz.FrameAnnotator(

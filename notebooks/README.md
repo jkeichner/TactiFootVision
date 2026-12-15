@@ -7,10 +7,10 @@ own.
 | Notebook | Shows |
 |---|---|
 | [`00_overview`](00_overview.ipynb) | The whole workflow in a few cells on the demo data: download, augmentation, a short training run, the pipeline, a tactical map. Links to the others. |
-| [`01_data`](01_data.ipynb) | `tv.data`: loading YOLO and COCO datasets, `summary`, `subset`, `resplit`, `merge`, `with_split`, `to_yolo` / `to_coco` with a round-trip check, pose datasets and `flip_idx`, `VideoReader`, `extract_frames`, `show_samples`. |
-| [`02_augmentation`](02_augmentation.ipynb) | `tv.augment`: every geometric and photometric transform before and after, `Compose` and `OneOf`, boxes and keypoints under flips and affine transforms, `augment_dataset`, `show_augmentations`. |
-| [`03_training_and_evaluation`](03_training_and_evaluation.ipynb) | `tv.models` and `tv.evaluation`: one `train` call for `yolo`, `rfdetr` and `yolo_pose` (short demo runs), `TrainConfig` and backend options, `TrainResult`, `plot_training`, `evaluate` for boxes and keypoints, `plot_metrics`. |
-| [`04_inference`](04_inference.ipynb) | Single-image `predict`, trackers (ByteTrack; SAM2 when installed), `SoccerPitch` and `HomographyEstimator`, team classification, the full `Pipeline` with `keep_masks`, `PipelineResult` tables, freeze frames, `export`, save/load. |
+| [`01_data`](01_data.ipynb) | `tv.data`: loading YOLO and COCO datasets, `summary`, `subset`, `resplit`, `merge`, `with_split`, `to_yolo` / `to_coco` with a round-trip check, pitch-line datasets (`Dataset.from_clips(..., task=Task.LINES)`, `render_line_targets`), `VideoReader`, `extract_frames`, `show_samples`. |
+| [`02_augmentation`](02_augmentation.ipynb) | `tv.augment`: every geometric and photometric transform before and after, `Compose` and `OneOf`, boxes under flips and affine transforms, `augment_dataset`, `show_augmentations`. |
+| [`03_training_and_evaluation`](03_training_and_evaluation.ipynb) | `tv.models` and `tv.evaluation`: one `train` call for `yolo`, `rfdetr` and `lines` (short demo runs), `TrainConfig` and backend options, `TrainResult`, `plot_training`, `evaluate` for boxes, `evaluate_lines` for pitch homographies, `plot_metrics`. |
+| [`04_inference`](04_inference.ipynb) | Single-image `predict`, trackers (ByteTrack; SAM2 when installed), `SoccerPitch`, the line model's points and `HomographyEstimator` (fit, temporal filter, `smooth_homographies`), team classification, the full `Pipeline` with `keep_masks`, `PipelineResult` tables, freeze frames, `export`, save/load. |
 | [`05_visualisation`](05_visualisation.ipynb) | `tv.viz`: `FrameAnnotator` styles and draw flags, `PitchRadar`, `overlay`, `render_video`, `plot_heatmap`, `plot_tracks`, `plot_distance_histogram`, `draw_pitch`, `show`. |
 
 ## Opening them
@@ -37,7 +37,7 @@ helpers. Edit the modules, never the notebooks.
 
 ```bash
 uv run python notebooks/build/build.py                  # write all notebooks, no outputs
-uv run python notebooks/build/build.py --execute        # write and run all (about 5 minutes on a GPU)
+uv run --extra sam2 python notebooks/build/build.py --execute  # write and run all (about 10 minutes on a GPU)
 uv run python notebooks/build/build.py --execute 01 04  # only some (by number or name)
 ```
 
@@ -76,12 +76,13 @@ Nothing is read from local data or weights, and nothing is tracked by git
 `/content` on Colab).
 
 - The demo match from SoccerTrack v2 (above, needs the token): every notebook.
-- Synthetic pitch frames, rendered locally in seconds: the keypoint training
+- Synthetic pitch frames, rendered locally in seconds: the pitch-line training
   and homography parts of `01`, `03` and `04`.
-- Starting weights for the demo training runs (`yolo11n.pt`, `yolov8n-pose.pt`)
-  go to `~/.cache/tactifoot_vision/`. The team embedders use their libraries'
-  caches: SigLIP the Hugging Face cache (`~/.cache/huggingface/`, moved by
-  `HF_HOME`), ResNet the torchvision hub cache (`~/.cache/torch/hub/`, moved by
+- Starting weights for the demo training runs (`yolo11s.pt`, and torchvision's
+  ImageNet ResNet-18 for the line model) go to `~/.cache/tactifoot_vision/`
+  and `~/.cache/torch/hub/`. The team embedders use their libraries' caches:
+  SigLIP the Hugging Face cache (`~/.cache/huggingface/`, moved by `HF_HOME`),
+  ResNet the torchvision hub cache (`~/.cache/torch/hub/`, moved by
   `TORCH_HOME`).
 
 Two parts are optional, and without them their cells say so and skip:
@@ -89,7 +90,7 @@ Two parts are optional, and without them their cells say so and skip:
 - RF-DETR (`03`, `04`) needs the `rfdetr` extra (`uv sync --extra rfdetr` in a
   checkout). It is not installed on Colab, where it would downgrade numpy and
   transformers.
-- The SAM2 tracker (`04`) needs a GPU and `uv sync --extra sam2` in a checkout,
+- The SAM2 tracker (`04`, `05`) needs a GPU and `uv sync --extra sam2` in a checkout,
   or, on Colab, the optional install cell (set `INSTALL_SAM2 = True`), which fetches the SAM2 repository and
   its `sam2.1_hiera_tiny.pt` checkpoint.
 

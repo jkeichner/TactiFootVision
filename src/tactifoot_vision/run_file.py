@@ -4,7 +4,7 @@ Each section maps onto one package constructor or function, and its keys are
 that callable's keyword arguments::
 
     detector: {type: yolo, weights: detector_yolo11l.pt, conf: 0.3}
-    keypoints: {type: yolo_pose, weights: pitch_yolo11m_pose.pt}
+    lines: {type: lines, weights: pitch_lines.pt}
     tracker: {type: bytetrack, lost_track_buffer: 30}
     teams: {embedder: siglip}
     render: {annotator: {style: video_game}}
@@ -12,7 +12,7 @@ that callable's keyword arguments::
 
 ==============  ==========================================================
 ``detector``    ``tv.models.load_model(type, **rest)`` (required)
-``keypoints``   same; absent or ``null``: no keypoint model
+``lines``       same; absent or ``null``: no line model, no homography
 ``tracker``     ``tv.tracking.create_tracker(type, **rest)``; ``null``: no tracking
 ``teams``       ``TeamClassifier(**section)``; absent or ``null``: no teams
 ``pitch``       ``SoccerPitch(**section)``
@@ -53,7 +53,7 @@ if TYPE_CHECKING:
 # Pipeline arguments that other sections build.
 _PIPELINE_PARTS = (
     "detector",
-    "keypoint_model",
+    "line_model",
     "tracker",
     "team_classifier",
     "pitch",
@@ -70,7 +70,7 @@ _RENDER_ARGUMENTS = (
     "ball_carriers",
 )
 _NULLABLE = {
-    RunFileSection.KEYPOINTS,
+    RunFileSection.LINES,
     RunFileSection.TRACKER,
     RunFileSection.TEAMS,
     RunFileSection.POSTPROCESS,
@@ -164,10 +164,8 @@ class RunFile:
         sections = self.sections
         kwargs = sections.get(RunFileSection.PIPELINE, {})
         kwargs["detector"] = _create(load_model, sections[RunFileSection.DETECTOR])
-        if sections.get(RunFileSection.KEYPOINTS) is not None:
-            kwargs["keypoint_model"] = _create(
-                load_model, sections[RunFileSection.KEYPOINTS]
-            )
+        if sections.get(RunFileSection.LINES) is not None:
+            kwargs["line_model"] = _create(load_model, sections[RunFileSection.LINES])
         if RunFileSection.TRACKER in sections:
             tracker = sections[RunFileSection.TRACKER]
             kwargs["tracker"] = (
@@ -330,7 +328,7 @@ def _check(data: dict[str, Any]) -> None:
             _check_postprocess(section, POSTPROCESSES)
             continue
         section = _mapping(name, section)
-        if kind in (RunFileSection.DETECTOR, RunFileSection.KEYPOINTS):
+        if kind in (RunFileSection.DETECTOR, RunFileSection.LINES):
             _check_typed(name, section, MODELS)
         elif kind is RunFileSection.TRACKER:
             _check_typed(name, section, TRACKERS)

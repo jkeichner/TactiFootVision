@@ -110,7 +110,7 @@ window = np.s_[top : top + 540, left : left + 1280]
 `FrameAnnotator` has two styles. `standard` draws boxes; `video_game` draws
 ellipses at the players' feet and a triangle over the ball. Both label people
 with their track id, colour them by team (referees in the default colour),
-draw the confident pitch keypoints and project the pitch lines with the
+draw the confident pitch line points and project the pitch lines with the
 homography.
 
 Two things the demo cannot show. It labels the 22 players only, so there
@@ -130,11 +130,11 @@ styles = {
 tv.show(list(styles.values()), titles=list(styles), cols=1, width=16)
 """)
     nb.md("""
-Every layer has a flag: `draw_boxes`, `draw_labels`, `draw_keypoints`,
+Every layer has a flag: `draw_boxes`, `draw_labels`, `draw_line_points`,
 `draw_pitch_lines` and `draw_masks`. Turning one off at a time shows what each
-adds. `draw_keypoints` draws the pitch landmarks a keypoint model found,
+adds. `draw_line_points` draws the pitch marking points a `lines` model found,
 orange where the homography agrees with them and red where it does not, a
-quick check of the pitch fit; with a fixed homography no keypoint model runs,
+quick check of the pitch fit; with a fixed homography no line model runs,
 so the demo has none (04_inference trains one on rendered pitch views).
 """)
     nb.code("""
@@ -163,12 +163,12 @@ tv.show(pitch_layers.annotate(undistorted, frame_result), titles="pitch layers o
 """)
     nb.md("""
 Colours and thresholds are arguments too: `team_colors`, `default_color`,
-`ball_color`, `pitch_line_color` and `keypoint_threshold`.
+`ball_color`, `pitch_line_color` and `line_point_threshold`.
 """)
     nb.code("""
 custom = tv.viz.FrameAnnotator(
     style=AnnotatorStyle.VIDEO_GAME, team_colors=["#E63946", "#F1FAEE"], default_color="#222222",
-    ball_color="#FFD400", pitch_line_color="#A8DADC", keypoint_threshold=0.8, draw_pitch_lines=False,
+    ball_color="#FFD400", pitch_line_color="#A8DADC", line_point_threshold=0.5, draw_pitch_lines=False,
 )
 tv.show(custom.annotate(frame, frame_result)[window], width=12)
 """)
@@ -225,7 +225,7 @@ if has_sam2:
         detector=detector, fixed_homography=demo.calibration, undistortion=demo.calibration,
         tracker=sam2_tracker, keep_masks=True,
     ).run(clip.video_path, start=frame_result.index - 30, end=frame_result.index + 1, progress=False)
-    masks_view = tv.viz.FrameAnnotator(draw_masks=True, draw_keypoints=False, draw_pitch_lines=False).annotate(
+    masks_view = tv.viz.FrameAnnotator(draw_masks=True, draw_line_points=False, draw_pitch_lines=False).annotate(
         frame, masked[-1])
     display(tv.show(masks_view[window], titles="SAM2 masks", width=12))
 else:

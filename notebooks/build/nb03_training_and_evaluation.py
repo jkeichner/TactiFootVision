@@ -27,18 +27,18 @@ Three backends sit behind one `Model` interface:
 |---|---|---|
 | `yolo` | Ultralytics YOLO | player, goalkeeper, referee and ball boxes |
 | `rfdetr` | RF-DETR | the same boxes, transformer detector |
-| `yolo_pose` | Ultralytics YOLO-pose | the 32 pitch landmarks |
+| `lines` | ResNet-18 + FPN (PyTorch) | points along the 20 painted pitch markings |
 
-All three train with the same `train` call and are scored by the same
-evaluation code, so their numbers compare directly.
+All three train with the same `train` call. Detectors share one COCO-style
+evaluation; the line model is scored through the homographies its points fit.
 
 It runs on open data, the same from a checkout and on Google Colab:
 
 * the SoccerTrack v2 demo match from `tv.data.download_demo` (about 300 MB,
   CC BY 4.0), on which a player detector trains for a few minutes, as in the
   [overview]({REPO_URL}/notebooks/00_overview.ipynb);
-* a pitch keypoint dataset rendered here from the package's synthetic pitch,
-  on which a short pitch keypoint model trains.
+* a pitch-line dataset rendered here from the package's synthetic pitch,
+  on which a short pitch-line model trains.
 
 Both runs are short demonstrations of the interface, not models for real
 matches. **On Colab**, pick a GPU first (Runtime, Change runtime type, T4
@@ -115,7 +115,7 @@ print("backend options:", tv.TrainConfig(epochs=50, mosaic=0.0).backend_options)
 """)
     nb.md("""
 A config can serve several runs. This one is used by the RF-DETR and pitch
-keypoint runs below: everything goes under this notebook's output folder, and
+line runs below: everything goes under this notebook's output folder, and
 `exist_ok=True` reuses the run folders when the notebook runs again instead of
 numbering new ones.
 """)
@@ -141,9 +141,10 @@ log instead).
 """)
     nb.code(DEMO_DETECTOR, live_log=True)
     nb.md("""
-A `TrainResult` holds the best checkpoint, the run folder, the per-epoch
-history and the validation metrics of the best checkpoint. Metric keys are the
-same for every backend.
+A `TrainResult` holds the saved checkpoint (best validation checkpoint for
+detectors; final epoch checkpoint for `lines`), the run folder, the per-epoch
+history and the validation metrics (`map50_95`, `map50`, ... for detectors;
+`loss` and `valid_loss` for `lines`).
 """)
     nb.code("""
 print("weights:", os.path.relpath(training.weights))
@@ -209,22 +210,21 @@ if has_rfdetr:
 """)
 
     nb.md(f"""
-### A pitch keypoint model
+### A pitch line model
 
-The pitch keypoint model is a pose model: one `pitch` object per image whose
-32 keypoints are the landmarks of `tv.SoccerPitch`. Its training data here is
-rendered from the package's synthetic pitch, as in
-[01_data]({REPO_URL}/notebooks/01_data.ipynb), larger and harder:
-`broadcast_homographies` draws random views of a main broadcast camera,
-`synthetic_pitch_clip` renders the markings through them with noise and
-player-sized boxes in front of the lines, and `Dataset.from_clips(...,
-task="pose")` projects the landmarks into every frame. The split counts
-clips, so the test clip shares no view with training. Rendering takes
-seconds on a CPU.
+The pitch-line model (`lines`, ResNet-18 + FPN) predicts 20 heatmaps — one
+per painted `PitchMarking` — and decodes ridge points for
+`HomographyEstimator`. Its training data here is rendered from the package's
+synthetic pitch, as in [01_data]({REPO_URL}/notebooks/01_data.ipynb), larger
+and harder: `broadcast_homographies` draws random views of a main broadcast
+camera, `synthetic_pitch_clip` renders the markings through them with noise
+and player-sized boxes in front of the lines, and
+`Dataset.from_clips(..., task=Task.LINES)` projects every visible marking
+into frame pixels. The split counts clips, so the test clips share no view
+with training. Rendering takes seconds on a CPU.
 
 This is a demonstration of the API: a model that finds the pitch in real
-footage needs real labelled frames, which the synthetic pitch does not
-replace.
+footage trains on SoccerNet's line labels (`tv.load_pitch_lines`).
 """)
     nb.code(f"""
 {PITCH_TRAINING_DATASET.strip()}
@@ -232,18 +232,22 @@ print(pitch_data)
 tv.viz.show_samples(pitch_data, Split.TRAIN, n=3)
 """)
     nb.md("""
-It trains with the same call and the shared config; the dataset's `flip_idx`
-goes into the exported `data.yaml`, so Ultralytics' own flip augmentation
-renames landmarks correctly. Mosaic augmentation is off: it tiles four
-frames into one, and cuts the pitch, which fills the whole frame, into
-quarters. Forty epochs from the COCO pose weights take a few minutes on a T4.
+It trains with the same call and the shared config (`lines` reads the
+`Task.LINES` dataset directly without exporting, and augments online with
+random zoom, view-aware flip, colour jitter and blur). Twenty epochs from an
+ImageNet-pretrained ResNet-18 take under a minute on a GPU.
 """)
     nb.code(
         """
-pose_run = tv.train(ModelType.YOLO_POSE, pitch_data, config, weights="yolov8n-pose.pt", epochs=40, mosaic=0.0, name="pitch_pose")
+lines_run = tv.train(ModelType.LINES, pitch_data, config, epochs=20, name="pitch_lines")
 """,
         live_log=True,
     )
+    nb.code("""
+print("weights:", os.path.relpath(lines_run.weights))
+print("metrics:", {k: round(v, 4) for k, v in lines_run.metrics.items()})
+tv.viz.plot_training(lines_run)
+""")
 
     nb.md("""
 ## Evaluation
@@ -276,29 +280,21 @@ when given a dict.
 tv.viz.plot_metrics(detection_metrics)
 """)
     nb.md("""
-Keypoint models get the mean pixel error of labelled landmarks, PCK (the
-share of landmarks closer than a fraction of the image diagonal, 5% by
-default) and the share of images where the model found the pitch at all. The
-model is scored on the test clip, which took no part in training or in
-picking the best epoch. A low confidence threshold keeps the uncertain
-predictions of a short run in the score. Evaluation options pass through,
-here a stricter `pck_threshold`.
+A `lines` model has no per-image dataset metric (`evaluate` points to
+`evaluate_lines`): what matters is how accurately its points fit the pitch
+homography in metres. `evaluate_lines` runs the model and `HomographyEstimator`
+over the held-out test clips (which took no part in training) and scores the
+fitted matrices against exact calibration truth. Because these synthetic
+views are independent frames rather than a continuous pan,
+`independent_frames=True` resets the estimator before every frame and skips
+whole-video smoothing.
 """)
     nb.code("""
-pitch_model = pose_run.load(conf=0.05)
-pitch_metrics = {
-    f"PCK at {threshold:.0%}": tv.evaluate(pitch_model, pitch_data, Split.TEST, pck_threshold=threshold)
-    for threshold in (0.05, 0.02)
-}
-pd.DataFrame({name: m.as_dict() for name, m in pitch_metrics.items()}).T.round(3)
-""")
-    nb.md("""
-For a keypoint model `plot_metrics` draws the mean error of each landmark
-(the index into `tv.SoccerPitch().vertices`); a landmark the test clip never
-shows has no bar.
-""")
-    nb.code("""
-tv.viz.plot_metrics(pitch_metrics["PCK at 5%"])
+pitch_model = lines_run.load()
+line_metrics = tv.evaluation.evaluate_lines(
+    pitch_model, test_clips, independent_frames=True
+)
+pd.Series(line_metrics.as_dict()).drop("truth").astype(float).round(3).to_frame("held-out test clips")
 """)
 
     nb.md(f"""
@@ -306,6 +302,6 @@ tv.viz.plot_metrics(pitch_metrics["PCK at 5%"])
 
 {DEMO_ATTRIBUTION}
 
-The pitch keypoint frames are rendered by `tactifoot_vision`.
+The pitch line frames are rendered by `tactifoot_vision`.
 """)
     return nb

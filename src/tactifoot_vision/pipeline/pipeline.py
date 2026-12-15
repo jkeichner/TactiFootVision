@@ -15,6 +15,7 @@ from tactifoot_vision.data.annotations import Task
 from tactifoot_vision.data.video import VideoReader, check_frame_range
 from tactifoot_vision.enums import DetectionKey, ObjectKind, Role, TrackerType
 from tactifoot_vision.models.base import Model
+from tactifoot_vision.pipeline.homographies import frame_homography
 from tactifoot_vision.pipeline.result import (
     BALL_ANCHOR,
     NO_TEAM,
@@ -50,9 +51,9 @@ class Pipeline:
 
     Per frame: detect, split off the ball candidates (the ``ball_class``
     detections) and take the most confident as the ball, track the people,
-    detect pitch keypoints, update the homography (given the frame and the
-    people's boxes, for ``refine_with_lines``) and project everyone onto
-    the pitch (people at the bottom centre of their box, the ball candidates
+    find the painted pitch markings with the line model, fit the homography
+    to them (causally: this frame and the estimator's state) and project
+    everyone onto the pitch (people at the bottom centre of their box, the ball candidates
     at their centre). The pass ends with the steps that need data only it
     has (ADR 0002): every track gets one team by majority vote over the crops
     sampled during the pass. To choose the live ball among the candidates,
@@ -60,15 +61,17 @@ class Pipeline:
 
     Args:
         detector: a detection :class:`Model` (``data["class_name"]`` filled).
-        keypoint_model: a pose :class:`Model` predicting the pitch landmarks;
-            without it, and without ``fixed_homography``, there is no
-            homography and ``pitch_xy`` is NaN.
+        line_model: a ``lines`` :class:`Model` (see
+            :class:`~tactifoot_vision.models.PitchLineModel`) finding points
+            on the pitch markings, which ``homography`` fits; without it, and
+            without ``fixed_homography``, there is no homography and
+            ``pitch_xy`` is NaN.
         fixed_homography: one 3x3 frame -> pitch homography for the whole
             video, for a camera that does not move (a calibrated static
             camera): an array, the path of a ``.npy`` holding one, or the
             path of an ``.npz`` with it under ``frame_to_pitch``. Every frame
-            then carries this matrix and no keypoint model is run, so
-            ``keypoint_model`` must be left out.
+            then carries this matrix and no line model is run, so
+            ``line_model`` must be left out.
         undistortion: a :class:`~tactifoot_vision.pitch.FisheyeUndistortion`
             (or the path of an ``.npz`` it loads) of that static camera, when
             its frames are fisheye images and ``fixed_homography`` holds in
@@ -115,7 +118,7 @@ class Pipeline:
     def __init__(
         self,
         detector: Model,
-        keypoint_model: Model | None = None,
+        line_model: Model | None = None,
         fixed_homography: np.ndarray | str | Path | None = None,
         undistortion: FisheyeUndistortion | str | Path | None = None,
         tracker: Tracker | TrackerType | str | None = TrackerType.BYTETRACK,
@@ -136,14 +139,14 @@ class Pipeline:
             raise ValueError(
                 f"detector must be a detection model, got a {detector.task} model"
             )
-        if keypoint_model is not None and keypoint_model.task != Task.POSE:
+        if line_model is not None and line_model.task != Task.LINES:
             raise ValueError(
-                f"keypoint_model must be a pose model, got a {keypoint_model.task} model"
+                f"line_model must be a lines model, got a {line_model.task} model"
             )
         if fixed_homography is not None:
-            if keypoint_model is not None:
+            if line_model is not None:
                 raise ValueError(
-                    "fixed_homography and keypoint_model are two sources of the "
+                    "fixed_homography and line_model are two sources of the "
                     "homography; give one"
                 )
             if isinstance(fixed_homography, str | Path):
@@ -168,7 +171,7 @@ class Pipeline:
                 f"pitch {pitch} differs from the homography estimator's {homography.pitch}"
             )
         self.detector = detector
-        self.keypoint_model = keypoint_model
+        self.line_model = line_model
         self.fixed_homography = fixed_homography
         self.undistortion = undistortion
         self.tracker = create_tracker(tracker) if isinstance(tracker, str) else tracker
@@ -222,7 +225,7 @@ class Pipeline:
         total = len(range(start, last, stride))
         if self.tracker is not None:
             self.tracker.reset(fps=reader.fps / stride)
-        self.homography.reset()
+        self.homography.reset(frame_rate=reader.fps / stride)
         samples = _TeamSamples(per_key=self.team_samples_per_track)
         frames: list[FrameResult] = []
         keys: list[np.ndarray] = []
@@ -265,6 +268,11 @@ class Pipeline:
             track_embedding_samples=(
                 samples.counts() if self.tracker is not None else {}
             ),
+            # the filter the per-frame homographies ran: smooth_homographies works from it
+            temporal_filter=self.homography.temporal_filter
+            if self.line_model is not None
+            else None,
+            temporal_filter_recorded=self.line_model is not None,
         )
 
     # -------------------------------------------------------------- per frame
@@ -292,11 +300,13 @@ class Pipeline:
             masks = ObjectMasks.from_dense(people.mask)
         people.mask = None
 
-        keypoints = None
+        line_points, fit = None, None
         matrix = self.fixed_homography
-        if self.keypoint_model is not None:
-            keypoints = self.keypoint_model.predict(frame)
-            matrix = self.homography.update(keypoints, frame, people.xyxy)
+        if self.line_model is not None:
+            line_points, matrix = frame_homography(
+                self.line_model, self.homography, frame
+            )
+            fit = self.homography.fit
         people.data[DetectionKey.PITCH_XY] = project_detections(
             people, PERSON_ANCHOR, matrix, self.undistortion
         )
@@ -310,10 +320,10 @@ class Pipeline:
             detections=people,
             ball=copy.deepcopy(candidates[:1]),  # a slice would share their arrays
             ball_candidates=candidates,
-            keypoints=keypoints,
+            line_points=line_points,
             homography=matrix,
             masks=masks,
-            line_fit=self.homography.line_fit,
+            homography_fit=fit,
         )
 
     def _sample_crops(
@@ -398,7 +408,7 @@ class Pipeline:
 
     def __repr__(self) -> str:
         return (
-            f"Pipeline(detector={self.detector!r}, keypoint_model={self.keypoint_model!r}, "
+            f"Pipeline(detector={self.detector!r}, line_model={self.line_model!r}, "
             f"fixed_homography={'given' if self.fixed_homography is not None else None}, "
             f"tracker={type(self.tracker).__name__ if self.tracker else None}, "
             f"team_classifier={self.team_classifier!r})"

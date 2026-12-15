@@ -25,9 +25,15 @@ def detector_weights() -> Path:
 
 
 @pytest.fixture(scope="session")
-def pitch_weights() -> Path:
-    """The pitch keypoint model: YOLO11m pose at 960, 32 keypoints."""
+def pose_checkpoint() -> Path:
+    """A YOLO pose checkpoint (the former pitch keypoint model): a task the detector refuses."""
     return MODELS_DIR / "pitch_yolo11m_pose.pt"
+
+
+@pytest.fixture(scope="session")
+def line_weights() -> Path:
+    """The pitch line model r18s2w640 trained through tv.train (``_tvtrain``; its manifest, with the sha256, beside it)."""
+    return MODELS_DIR / "pitch_lines_r18s2w640_tvtrain.pt"
 
 
 @pytest.fixture(scope="session")

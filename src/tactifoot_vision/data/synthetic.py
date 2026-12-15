@@ -134,8 +134,8 @@ def broadcast_homographies(
     ground, within 10 m of the halfway line, pans and tilts to aim the frame
     centre at a point of the pitch, zooms to a horizontal field of view drawn
     from ``field_of_view``, and rolls by at most 2 degrees. That touchline is
-    nearest the bottom of the frame and ``x`` grows to the right, as in the
-    pitch keypoint dataset. The frame centre always shows the pitch, as
+    nearest the bottom of the frame and ``x`` grows to the right, as in main
+    broadcast footage. The frame centre always shows the pitch, as
     :func:`synthetic_pitch_clip` needs, and so does the middle of the frame a
     quarter of the way down: like an operator's, a view towards the far side
     is zoomed in rather than showing mostly stands, and the centre stays
@@ -145,9 +145,8 @@ def broadcast_homographies(
         count: how many views.
         frame_size: ``(width, height)`` of the frames, in pixels.
         field_of_view: the range of the horizontal field of view, in degrees.
-            The default keeps about ten of the 32 pitch landmarks in a typical
-            view; a keypoint model trained on views zoomed in further (15 to
-            60 degrees, about four landmarks a view) barely learns them.
+            The default keeps several painted markings in a typical view so a
+            pitch-line model has enough context to learn and fit a homography.
         seed: seeds the views.
 
     Returns:

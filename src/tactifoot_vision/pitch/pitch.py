@@ -1,4 +1,4 @@
-"""Pitch model: the 32 landmark vertices the keypoint models predict, the line layout and the painted markings."""
+"""Pitch model: 32 landmark vertices, the line layout and the painted markings."""
 
 from dataclasses import dataclass
 from functools import cached_property
@@ -32,8 +32,8 @@ EDGES: tuple[tuple[int, int], ...] = (
 class SoccerPitch:
     """A pitch of ``length`` x ``width`` units with the origin in a corner.
 
-    ``x`` runs along the length (goal to goal), ``y`` across the width. The
-    vertex order matches the pitch-keypoint dataset (index ``i`` = keypoint ``i``).
+    ``x`` runs along the length (goal to goal), ``y`` across the width.
+    ``vertices`` are 32 landmarks the markings run between.
     """
 
     length: float = _STD_LENGTH
@@ -91,8 +91,8 @@ class SoccerPitch:
         pl, gl = self.penalty_box_length, self.goal_box_length
         spot = self.penalty_spot_distance
         rx, ry = self.circle_radii
-        # Keypoints 10, 11, 18, 19 are labelled where the penalty arc meets the
-        # penalty-box line (checked against the dataset), not at goal-box width.
+        # Vertices 10, 11, 18, 19 sit where the penalty arc meets the
+        # penalty-box line, not at goal-box width.
         arc = ry * (1 - ((pl - spot) / rx) ** 2) ** 0.5
         points = [
             (0, 0), (0, hw - pb), (0, hw - gb), (0, hw + gb), (0, hw + pb), (0, W),  # 0-5
@@ -108,26 +108,9 @@ class SoccerPitch:
         ]  # fmt: skip
         return np.asarray(points, dtype=np.float32)
 
-    @cached_property
-    def flip_idx(self) -> tuple[int, ...]:
-        """Keypoint permutation for a horizontally flipped frame, as in Ultralytics' ``flip_idx``.
-
-        Mirroring a frame of a camera beside the pitch swaps the two halves,
-        so keypoint ``i`` of the flipped frame is the vertex mirrored across
-        the halfway line, ``flip_idx[i]`` (left goal-line corners become the
-        right ones, the near touchline stays near).
-        """
-        mirrored = self.vertices * [-1, 1] + [self.length, 0]
-        distances = np.linalg.norm(self.vertices[:, None] - mirrored[None], axis=2)
-        return tuple(int(i) for i in distances.argmin(axis=0))
-
     @property
     def labels(self) -> list[str]:
         return [f"{i:02d}" for i in range(len(self.vertices))]
-
-    @property
-    def num_keypoints(self) -> int:
-        return len(self.vertices)
 
 
 def pitch_markings(
