@@ -297,6 +297,95 @@ def test_training_writes_weights_and_a_manifest_and_resumes(tmp_path):
         _tiny().train(ds, **settings, exist_ok=True)
 
 
+@pytest.mark.filterwarnings("ignore:.*GradScaler is enabled, but CUDA is not available")
+@pytest.mark.parametrize(
+    ("device", "capability", "bf16", "expected"),
+    [
+        ("cpu", None, None, None),
+        ("cuda", (7, 5), True, "float16"),  # T4: emulated bf16 is ~3.4x slower
+        ("cuda:0", (8, 9), True, "bfloat16"),  # L4, Ada
+        ("cuda", (8, 0), True, "bfloat16"),  # A100
+        ("cuda", (8, 0), False, "float16"),  # torch reports no bf16
+    ],
+)
+def test_training_precision_follows_the_gpu(
+    monkeypatch, device, capability, bf16, expected
+):
+    import torch
+
+    from tactifoot_vision.models import _line_net as L
+
+    if capability is None:  # the CPU never asks the driver
+        monkeypatch.setattr(torch.cuda, "get_device_capability", _unreachable)
+    else:
+        monkeypatch.setattr(torch.cuda, "get_device_capability", lambda d: capability)
+        monkeypatch.setattr(torch.cuda, "is_bf16_supported", lambda **_: bf16)
+    dtype = L.autocast_dtype(device)
+    assert (None if dtype is None else str(dtype).removeprefix("torch.")) == expected
+    # loss scaling only where float16 is the training dtype (and a GPU exists to scale on)
+    assert L._grad_scaler(dtype).is_enabled() is (
+        expected == "float16" and torch.cuda.is_available()
+    )
+
+
+def _unreachable(*_):
+    raise AssertionError("the CPU needs no driver query")
+
+
+def test_float16_training_keeps_the_loss_scaler_in_its_checkpoint(
+    tmp_path, monkeypatch
+):
+    import torch
+
+    from tactifoot_vision.models import _line_net as L
+
+    scalers: list = []
+
+    def cpu_scaler(dtype):  # as if float16 were chosen: a real grad scaler, on the CPU
+        made = torch.amp.GradScaler("cpu", init_scale=1024.0, growth_interval=1)
+        scalers.append(made)
+        return made
+
+    monkeypatch.setattr(L, "_grad_scaler", cpu_scaler)
+    ds = _dataset(tmp_path)
+    settings = {"epochs": 3, "batch_size": 2, "imgsz": 64, "workers": 0, "device": "cpu",
+                "output_dir": tmp_path / "runs"}  # fmt: skip
+    with pytest.raises(tv.models.TrainingStopped):
+        _tiny().train(ds, **settings, stop=lambda epoch: True)
+    weights = tmp_path / "runs" / "lines" / "weights"
+    saved = torch.load(weights / "last.pt", weights_only=False)["scaler"]
+    assert saved["scale"] > 1024.0  # grew: finite gradients, the optimizer stepped
+    # a resume restores it, so the scale carries on from where it stopped
+    result = _tiny().train(ds, **settings, exist_ok=True)
+    assert scalers[1].get_scale() > saved["scale"]
+    assert len(result.history) == 3 and all(np.isfinite(result.history["loss"]))
+    # a checkpoint without scaler state (an older run, or a bf16 one) still resumes
+    state = torch.load(weights / "last.pt", weights_only=False)
+    del state["scaler"]
+    state["epoch"] = 1
+    torch.save(state, weights / "last.pt")
+    (weights / "final.pt").unlink()
+    _tiny().train(ds, **settings, exist_ok=True)
+    assert (
+        scalers[2].get_scale() > 1024.0
+    )  # a fresh scaler, grown from its initial scale
+
+
+def test_float32_training_saves_no_scaler_and_the_manifest_records_the_precision(
+    tmp_path,
+):
+    import torch
+
+    ds = _dataset(tmp_path)
+    result = _tiny().train(ds, epochs=1, batch_size=2, imgsz=64, workers=0,
+                           device="cpu", output_dir=tmp_path / "runs")  # fmt: skip
+    state = torch.load(result.run_dir / "weights" / "last.pt", weights_only=False)
+    assert "scaler" not in state
+    manifest = json.loads((result.run_dir / "manifest.json").read_text())
+    assert manifest["sessions"][0]["precision"] == "float32"
+    assert "precision" not in manifest["recipe"]  # a run may resume on another GPU
+
+
 def test_training_with_loader_workers_after_opencv_threads_does_not_hang(tmp_path):
     """A forked loader worker could deadlock in OpenCV once the parent had used its threads."""
     import subprocess
