@@ -1,6 +1,6 @@
 # The pitch homography: evidence for the line-network estimator
 
-This document is the evidence for ADR 0005 and for the homography numbers in the README. The full records stay on the local research branch `research/homography-final` at commit `1492a5af7641` (not pushed): its `experiments/homography_bench` (the benchmark, its protocol `METRICS.md`, every scored record `experiments/homography_bench/results/<row>/<split>/metrics.json` and the comparisons in `experiments/homography_bench/results/compare/`) and `experiments/homography_joint` (the hill climb, its report `REPORT.md`, its rules and its own records in `experiments/homography_joint/results/`). Each section below names the record a number comes from. Paths are relative to that commit.
+This document is the evidence for ADR 0005 and for the homography numbers in the README. The full records are on the research branch [`research/homography-benchmark`](https://github.com/jkeichner/TactiFootVision/tree/research/homography-benchmark/experiments), a cleaned snapshot of the original research commits 1492a5a and 4578cd4 (private; images that show dataset footage are left out, see its `experiments/README.md`): its [`experiments/homography_bench`](https://github.com/jkeichner/TactiFootVision/tree/research/homography-benchmark/experiments/homography_bench) (the benchmark, its protocol `METRICS.md`, every scored record `experiments/homography_bench/results/<row>/<split>/metrics.json` and the comparisons in `experiments/homography_bench/results/compare/`) and [`experiments/homography_joint`](https://github.com/jkeichner/TactiFootVision/tree/research/homography-benchmark/experiments/homography_joint) (the hill climb, its report `REPORT.md`, its rules and its own records in `experiments/homography_joint/results/`). Each section below names the record a number comes from. Paths are relative to that branch; other commit IDs below are those of the private research history.
 
 ## 1. The question
 
@@ -218,10 +218,10 @@ REPORT sections 13 to 19; `GUARD_RULE.md`.
 
 ## 11. Where the records are
 
-- **Code and records:** the local branch `research/homography-final` at `1492a5af7641`, not pushed.
+- **Code and records:** the branch [`research/homography-benchmark`](https://github.com/jkeichner/TactiFootVision/tree/research/homography-benchmark/experiments), from the original research commit 1492a5a (private); its `experiments/README.md` gives the reproduction steps, the data and the provenance.
   - Protocol and harness: `experiments/homography_bench/` (`METRICS.md`, `run.py`, `score.py`, `compare.py`; the scored records and comparisons in `experiments/homography_bench/results/`).
   - Hill climb: `experiments/homography_joint/` (`REPORT.md`, `FREEZE.md`, `HELDOUT.md`, the rules, the scripts, `experiments/homography_joint/results/`).
-  - Figures: `experiments/homography_joint/pr_figures.py` and `figures/pr/FIGURES.md` (the rules, the picks and the numbers), added at `4578cd4`; the files are copied to `docs/media/homography/`.
+  - Figures: `experiments/homography_joint/pr_figures.py` and `figures/pr/FIGURES.md` (the rules, the picks and the numbers), from the original research commit 4578cd4 (private); the files are copied to `docs/media/homography/`.
 - **Weights and data** on this machine's storage, `/mnt/storage/tactifoot_research/homography_bench/`:
   - **primary weights:** `joint/package_runs/lines-r18s2w640/weights/final.pt`, sha256 `12f1ccccd1453154e4635cdc816a9587bacbdc8b15cbff39c122d76ce399ba43`, with `manifest.json` and the reconstructed `samples.jsonl` beside it. A copy is `models/pitch_lines_r18s2w640_tvtrain.{pt,json}` in the main checkout;
   - **seeds 1 to 4:** `joint/package_runs/lines-r18s2w640-seed{1,2,3,4}/`;
@@ -232,7 +232,7 @@ REPORT sections 13 to 19; `GUARD_RULE.md`.
 
 ## 12. This branch and the tested code
 
-The tested tree is the local branch `feature/pitch-line-homography` at `e8b0326`, whose code paths equal those of `research/homography-final` at `1492a5af76414ba1d3f4184b57eb5c765d8727e3`.
+The tested tree is the local branch `feature/pitch-line-homography` at `e8b0326`, whose code paths equal those of the original research commit 1492a5a (private).
 
 **Byte-identical to `e8b0326`:**
 - `src/tactifoot_vision/pitch/fit.py`, `pitch/markings.py`, `pitch/temporal.py`, `pitch/homography.py`: the joint fit, the markings, the Kalman filter, its RTS pass and `HomographyEstimator`;
@@ -242,4 +242,4 @@ The tested tree is the local branch `feature/pitch-line-homography` at `e8b0326`
 - **Review guards from #54 and #55:** `evaluation/lines.py` uses `clip.fps`, rejects truncated reads, and adds `independent_frames` for non-sequential clips; `data/pitch_lines.py` raises `FileNotFoundError` for missing roots and splits NaN-separated disjoint arcs in `render_line_targets` (matched by `viz/annotate.py`); `models/_line_net.py` rasterizes training targets within the unpadded image bounds before zero-padding to `out_size` (keeping the letterbox margin at zero; `models/lines.py` bumps `recipe.target_version = 2` so resuming cannot mix old and new target layouts, and note that the frozen weights `12f1cc…` were trained under the earlier target rasterization, so a retrain from this tree is not target-identical to them); `cli.py` parses `str | Path` flags as `Path`; `models/lines.py` documents `spawn` workers and checkpoint trust; `pipeline/homographies.py` returns a deep copy instead of reprojecting when `smooth_homographies` has nothing to smooth (preserving undistorted `pitch_xy` on fixed fisheye runs); `augment/geometric.py` and `viz/plots.py` (`show_augmentations`) reject `Task.LINES`.
 - **Colab notebooks & clip datasets (#53 reconciled here):** `Dataset.from_clips(..., task=Task.LINES)` projects pitch markings from calibrated clips (replacing `task="pose"`), `broadcast_homographies` and `synthetic_pitch_clip` image sequences stay on `master`, `viz/plots.py` labels `Task.LINES` counts in `show_samples`, `examples/` and `README.md` use `tv.enums` members, and the six Colab-ready notebooks under `notebooks/` are rebuilt for the line model.
 - **Documentation and figures:** this document and `docs/media/homography/`, ADR 0005, `docs/ARCHITECTURE.md` and `README.md`.
-- **The frozen rows** were last rerun on valid and calib-valid at `a57c7ad`, with the same line network, fit and temporal filter (`experiments/homography_joint/results/compare_runs_*_f6_a57c7ad.json` on the research branch). They equal their frozen records on both tracks, on every frame.
+- **The frozen rows** were last rerun on valid and calib-valid at `a57c7ad`, with the same line network, fit and temporal filter ([`experiments/homography_joint/results/compare_runs_*_f6_a57c7ad.json`](https://github.com/jkeichner/TactiFootVision/tree/research/homography-benchmark/experiments/homography_joint/results) on the research branch). They equal their frozen records on both tracks, on every frame.
