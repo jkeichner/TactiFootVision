@@ -14,8 +14,8 @@ tactifoot_vision.models`` stays free of torch.
   ridge pixel per ``bin`` x ``bin`` block of output cells is kept, refined
   to sub-cell precision by a parabola across the ridge.
 * :func:`fit`: the training loop (focal loss on Gaussian line heatmaps,
-  AdamW, cosine schedule with warm-up, bf16 autocast, one checkpoint per
-  epoch, resumable).
+  AdamW, cosine schedule with warm-up, mixed precision chosen by
+  :func:`autocast_dtype`, one checkpoint per epoch, resumable).
 """
 
 import json
@@ -197,11 +197,27 @@ def to_input(frames: list[np.ndarray], spec: NetSpec, device: str) -> torch.Tens
     return out
 
 
+def autocast_dtype(device: str) -> torch.dtype | None:
+    """The mixed-precision dtype of training on ``device``: ``None`` on the CPU (float32), bfloat16 on a
+    CUDA GPU with native bf16 (compute capability 8 or more), else float16 (a T4 emulates bf16, ~3.4x slower)."""
+    if device == "cpu":
+        return None
+    major, _ = torch.cuda.get_device_capability(device)
+    if major >= 8 and torch.cuda.is_bf16_supported(including_emulation=False):
+        return torch.bfloat16
+    return torch.float16
+
+
+def _grad_scaler(dtype: torch.dtype | None) -> "torch.amp.GradScaler":
+    """Loss scaling for float16 training; disabled (a pass-through) for bfloat16 and float32."""
+    return torch.amp.GradScaler("cuda", enabled=dtype == torch.float16)
+
+
 @torch.no_grad()
 def predict(
     net: LineNet, frames: list[np.ndarray], threshold: float, device: str
 ) -> list[LinePoints]:
-    """The decoded points of ``frames`` (fp16 autocast on CUDA, float32 on the CPU)."""
+    """The decoded points of ``frames`` (fp16 autocast on CUDA, float32 on the CPU; inference needs no bf16 range)."""
     spec = net.spec
     x = to_input(frames, spec, device)
     if device != "cpu":
@@ -431,14 +447,20 @@ def fit(
     sched = torch.optim.lr_scheduler.LambdaLR(opt, lr_at)
     log_path = run_dir / "log.jsonl"
     last = weights_dir / "last.pt"
+    amp = autocast_dtype(device)
+    scaler = _grad_scaler(amp)
     start = 0
     if last.exists():
         state = torch.load(last, map_location=device, weights_only=False)
         net.load_state_dict(state["model"])
         opt.load_state_dict(state["opt"])
         sched.load_state_dict(state["sched"])
+        if (
+            scaler.is_enabled() and "scaler" in state
+        ):  # older checkpoints, or ones of a bf16 run, hold none
+            scaler.load_state_dict(state["scaler"])
         start = state["epoch"] + 1
-    use_amp = device != "cpu"
+    use_amp = amp is not None
     for epoch in range(start, epochs):
         data.epoch = epoch
         loader = torch.utils.data.DataLoader(
@@ -458,20 +480,24 @@ def fit(
                 target.to(device, non_blocking=True),
                 weight.to(device, non_blocking=True),
             )
-            with torch.autocast("cuda", dtype=torch.bfloat16, enabled=use_amp):
+            with torch.autocast("cuda", dtype=amp, enabled=use_amp):
                 logits = net(x)
             loss = focal_loss(logits, target, weight)
             opt.zero_grad(set_to_none=True)
-            loss.backward()
+            scaler.scale(loss).backward()
+            scaler.unscale_(opt)
             torch.nn.utils.clip_grad_norm_(net.parameters(), 5.0)
-            opt.step()
+            scaler.step(opt)
+            scaler.update()
             sched.step()
             losses.append(float(loss.detach()))
-        valid_loss = _valid_loss(net, check, batch_size, workers, device, use_amp)
+        valid_loss = _valid_loss(net, check, batch_size, workers, device, amp)
         record = {"epoch": epoch + 1, "loss": float(np.mean(losses)) if losses else float("nan"),
                   "valid_loss": valid_loss, "wall_s": round(time.time() - started, 1)}  # fmt: skip
         state = {"model": net.state_dict(), "opt": opt.state_dict(), "sched": sched.state_dict(),
                  "epoch": epoch, "spec": asdict(spec)}  # fmt: skip
+        if scaler.is_enabled():
+            state["scaler"] = scaler.state_dict()
         torch.save(state, weights_dir / "last.tmp")
         (weights_dir / "last.tmp").rename(last)
         with open(log_path, "a") as f:
@@ -498,7 +524,7 @@ def _valid_loss(
     batch_size: int,
     workers: int,
     device: str,
-    use_amp: bool,
+    amp: torch.dtype | None,
 ) -> float:
     if not len(data):
         return float("nan")
@@ -509,7 +535,7 @@ def _valid_loss(
     total, count = 0.0, 0
     for x, target, weight in loader:
         x = x.to(device).float()
-        with torch.autocast("cuda", dtype=torch.bfloat16, enabled=use_amp):
+        with torch.autocast("cuda", dtype=amp, enabled=amp is not None):
             logits = net(x)
         total += float(focal_loss(logits, target.to(device), weight.to(device))) * len(
             x

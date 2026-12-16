@@ -369,7 +369,8 @@ examples/             one script per functional area
   encoder) to train; the package ships no weights. It trains on a
   `Task.LINES` dataset as it is (no export): focal loss on Gaussian line
   heatmaps, AdamW (`lr` 6e-4, option `weight_decay`), cosine schedule after
-  500 warm-up steps, bf16 on CUDA, a random zoom, a mirror that renames the
+  500 warm-up steps, mixed precision on CUDA (bf16 from compute
+  capability 8, else fp16 with loss scaling; the manifest's session records it), a random zoom, a mirror that renames the
   markings by the sample's `view`, colour jitter and blur. `imgsz` must be
   the network's width; `patience` is refused. One checkpoint per epoch
   (`weights/last.pt`); a run folder that holds one resumes from it

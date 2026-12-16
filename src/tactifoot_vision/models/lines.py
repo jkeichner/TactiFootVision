@@ -143,7 +143,8 @@ class PitchLineModel(Model):
     ) -> TrainResult:
         """The recipe: focal loss on Gaussian line heatmaps (sigma one output cell), AdamW
         (``lr`` default 6e-4, ``weight_decay`` 1e-4), cosine schedule after a 500-step warm-up,
-        bf16 on CUDA, gradient clip 5; augmentation: a random zoom, a horizontal mirror
+        mixed precision on CUDA (bf16 where the GPU has it natively, compute capability 8 or more; else fp16
+        with loss scaling), gradient clip 5; augmentation: a random zoom, a horizontal mirror
         (marking names swapped by each sample's view), colour jitter, blur.
 
         One checkpoint per epoch (``run_dir/weights/last.pt``); a run folder
@@ -203,6 +204,7 @@ class PitchLineModel(Model):
         session = {
             "started": _now(),
             "device": device,
+            "precision": _precision(device, self._lib.autocast_dtype),
             "host": platform.node(),
             **_versions(),
         }
@@ -248,6 +250,12 @@ class PitchLineModel(Model):
             history=history,
             metrics={k: float(last[k]) for k in ("loss", "valid_loss") if k in last},
         )
+
+
+def _precision(device: str, autocast_dtype: Callable) -> str:
+    """The training precision of ``device`` for the manifest: ``float32``, ``float16`` or ``bfloat16``."""
+    dtype = autocast_dtype(device)
+    return "float32" if dtype is None else str(dtype).removeprefix("torch.")
 
 
 def _sample_index(splits: dict) -> str:
