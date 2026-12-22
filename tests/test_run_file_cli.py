@@ -768,7 +768,22 @@ def test_every_statsbomb_comparison_parameter_has_a_flag(capsys):
     assert compare
     for name, parameter in compare.items():
         assert save[name].default == parameter.default
+    for name in set(save) - {"run", "statsbomb", "out_dir"}:
         assert f"--{name.replace('_', '-')}" in out
+
+
+def test_cli_compare_statsbomb_saves_a_comparison_without_a_match(tmp_path, capsys):
+    # The second is shared but holds only referees: a result, not an error.
+    run = _run_folder(tmp_path / "run")
+    table = pd.read_csv(run / "freeze_frames.csv").assign(type="referee")
+    table.to_csv(run / "freeze_frames.csv", index=False)
+    args = ["compare-statsbomb", str(run), "--output-dir", str(tmp_path / "out")]
+    args += ["--statsbomb", str(_statsbomb_folder(tmp_path / "statsbomb"))]
+    assert main(args) == 0
+    saved = pd.read_csv(tmp_path / "out" / "statsbomb_comparison.csv")
+    assert len(saved) == 2 and saved["euclidean_distance"].isna().all()
+    assert (tmp_path / "out" / "statsbomb_distances.png").is_file()
+    assert "Matched 0 of 2" in capsys.readouterr().out
 
 
 def test_cli_compare_statsbomb_reports_errors_in_one_line(tmp_path, capsys):

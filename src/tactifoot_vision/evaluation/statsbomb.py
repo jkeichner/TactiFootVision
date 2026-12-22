@@ -171,17 +171,19 @@ def save_statsbomb_comparison(
             f"{statsbomb} has no object with a location in period {period} "
             f"({_periods(reference)})"
         )
-    detected = _prepare(freeze_frames, "location", period)
-    if detected.empty:
-        raise ValueError(
-            f"{freeze_frames_csv} has no rows in period {period} "
-            f"({_periods(freeze_frames)})"
-        )
-    if table[_TIME].merge(detected[_TIME]).empty:
-        raise ValueError(
-            f"{freeze_frames_csv} and {statsbomb} share no second of period {period}; "
-            "check the period_start of the run"
-        )
+    if table["euclidean_distance"].isna().all():
+        detected = _prepare(freeze_frames, "location", period)
+        if detected.empty:
+            raise ValueError(
+                f"{freeze_frames_csv} has no rows in period {period} "
+                f"({_periods(freeze_frames)})"
+            )
+        seconds = detected[_TIME].drop_duplicates()
+        if table[_TIME].drop_duplicates().merge(seconds).empty:
+            raise ValueError(
+                f"{freeze_frames_csv} and {statsbomb} share no second of period "
+                f"{period}; check the period_start of the run"
+            )
 
     from tactifoot_vision.viz import plot_distance_histogram  # imports this package
 

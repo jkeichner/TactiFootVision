@@ -133,7 +133,9 @@ def main(argv: list[str] | None = None) -> int:
         required=True,
         help="folder with *_events.json and *_360.json, or a load_statsbomb CSV",
     )
-    compare.add_argument("--output-dir", type=Path, required=True)
+    compare.add_argument(
+        "--output-dir", type=Path, required=True, help="folder for the two files"
+    )
     options = _add_flags(
         compare,
         _parameters(
