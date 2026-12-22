@@ -402,7 +402,7 @@ for _ in range(3):
     cv2.resize(x, (999, 777)); cv2.GaussianBlur(x, (15, 15), 0)
 ds = tv.load_pitch_lines({str(tmp_path / "calib")!r}, rule="none")
 model = tv.load_model("lines", width=64, pretrained=False, device="cpu")
-model.train(ds, epochs=1, batch_size=2, imgsz=64, workers=2, device="cpu", output_dir={str(tmp_path / "runs")!r})
+model.train(ds, epochs=1, batch_size=2, imgsz=64, workers=1, device="cpu", output_dir={str(tmp_path / "runs")!r})
 print("trained")
 """
     # In a session of its own, so a hang takes the loader workers down as well.
