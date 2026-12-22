@@ -481,23 +481,25 @@ def _stepped_pitch_control(teams, grid, sigma, rate):
 
 
 @pytest.mark.parametrize(
-    ("sigma", "rate", "stepping_error"),
+    ("sigma", "rate", "cell_size", "stepping_error"),
     # The last column is the largest error of the 0.04 s steps used before.
     [
-        (0.45, 4.3, 0.0020),
-        (0.0, 4.3, 0.0250),
-        (0.0, 0.3, 0.0043),
-        (0.0, 50.0, 0.2172),
-        (0.02, 4.3, 0.0046),
-        (0.1, 1.0, 0.0057),
-        (0.45, 0.3, 0.0041),
-        (0.45, 50.0, 0.0001),
-        (2.0, 1.0, 0.0035),
-        (2.0, 50.0, 0.00006),
+        (0.45, 4.3, 10, 0.0020),
+        (0.45, 4.3, 3, 0.0020),  # several blocks of cells
+        (0.1, 4.3, 3, 0.0040),
+        (0.0, 4.3, 10, 0.0250),
+        (0.0, 0.3, 10, 0.0043),
+        (0.0, 50.0, 10, 0.2172),
+        (0.02, 4.3, 10, 0.0046),
+        (0.1, 1.0, 10, 0.0057),
+        (0.45, 0.3, 10, 0.0041),
+        (0.45, 50.0, 10, 0.0001),
+        (2.0, 1.0, 10, 0.0035),
+        (2.0, 50.0, 10, 0.00006),
     ],
 )
 def test_pitch_control_is_closer_to_the_integral_than_time_steps(
-    sigma, rate, stepping_error
+    sigma, rate, cell_size, stepping_error
 ):
     rng = np.random.default_rng(5)
     errors = []
@@ -505,7 +507,7 @@ def test_pitch_control_is_closer_to_the_integral_than_time_steps(
         teams = rng.uniform(0, [105, 68], (2, 11, 2))
         grid = tv.analysis.space_control(
             _placed([[(team, *xy) for team in (0, 1) for xy in teams[team]]]),
-            cell_size=10,
+            cell_size=cell_size,
             model="pitch_control",
             intercept_sigma=sigma,
             control_rate=rate,
@@ -539,6 +541,35 @@ def test_pitch_control_does_not_overflow(sigma, rate):
     ).control
     assert ((control >= 0) & (control <= 1)).all()
     assert control[34, 30] > 0.5 > control[34, 75]
+
+
+def test_pitch_control_counts_heads_when_arrivals_say_nothing():
+    result = _placed([[(0, 30.0, 34.0), (0, 60.0, 34.0), (1, 75.0, 34.0)]])
+    control = tv.analysis.space_control(
+        result, model="pitch_control", cell_size=10, intercept_sigma=1e20
+    ).control
+    np.testing.assert_allclose(control, 2 / 3)
+
+
+def test_pitch_control_warns_by_the_share_left_when_arrivals_are_very_uncertain(caplog):
+    result = _placed([[(0, 30.0, 34.0), (1, 75.0, 34.0)]])
+    options = {"model": "pitch_control", "cell_size": 10}
+    # Arrivals this spread out are slow, but the rate makes up for it.
+    tv.analysis.space_control(result, intercept_sigma=200, control_rate=1000, **options)
+    assert not caplog.text
+    tv.analysis.space_control(result, intercept_sigma=200, **options)
+    assert "control_rate=4.3" in caplog.text
+
+
+def test_pitch_control_does_not_depend_on_a_standing_player_s_reaction_time():
+    result = _placed([[(0, 30.0, 34.0), (1, 75.0, 34.0)]])
+    slow, usual = (
+        tv.analysis.space_control(
+            result, model="pitch_control", cell_size=10, reaction_time=seconds
+        ).control
+        for seconds in (1e7, 0.7)
+    )
+    np.testing.assert_array_equal(slow, usual)
 
 
 def test_pitch_control_reads_velocities_near_the_selected_frames_only():

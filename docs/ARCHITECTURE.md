@@ -861,10 +861,10 @@ writes their tables).
     first arrival until the cell is taken (at most 20 s, with one warning a
     call if over 1 % is still free, for a very low `control_rate`). The nodes
     follow from `intercept_sigma` and `control_rate`; the grid is worked in
-    blocks of cells that leave out the players too far away to matter. Options are finite. Everyone shares the
-    parameters (goalkeepers too); a cell is contested as if the ball were
-    already there. The defaults are Spearman's, not tuned here. About 12 ms
-    a frame on 1 m cells with 22 players on an i5-4590T.
+    blocks of cells that leave out the players too far away to matter.
+    Options are finite. Everyone shares the parameters (goalkeepers too); a
+    cell is contested as if the ball were already there. The defaults are
+    Spearman's, not tuned here. About 12 ms a frame on 1 m cells with 22 players on an i5-4590T.
 * `shot_geometry(shooter, direction, *, opponents, teammates,
   goalkeeper=None, pitch=None, radius=3.0)` → a dict of one shot's features
   from pitch positions in `pitch` units, `direction` as `attack_direction`
