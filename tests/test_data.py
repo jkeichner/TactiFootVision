@@ -1,4 +1,5 @@
 import json
+from pathlib import Path
 
 import cv2
 import numpy as np
@@ -14,6 +15,8 @@ from tactifoot_vision.data import (
     extract_frames,
     load_dataset,
     load_statsbomb,
+    source_clip,
+    source_frame,
 )
 from tactifoot_vision.enums import LinkMode, Split
 
@@ -620,3 +623,203 @@ def test_coco_reader_keeps_a_real_class_whose_supercategory_is_none(tmp_path):
     ds = load_dataset(tmp_path)
     assert ds.class_names == ["ball", "player", "referee"]
     assert ds["train"][0].annotations.class_ids.tolist() == [2]
+
+
+LIVETAG = "-29_07-29_51-ATAK-3-STREFA-2-polowa-slask-lech-_mp4"
+
+
+def _named(*paths):
+    return [Sample(Path(p), 64, 48, Annotations.empty()) for p in paths]
+
+
+def _clip_dataset(clips):
+    """``{clip: frames}`` as Roboflow images, two augmented copies per frame."""
+    names = [
+        f"/d/train/images/{clip}_mp4-{i:04d}_jpg.rf.{copy}{i}.jpg"
+        for clip, frames in clips.items()
+        for i in range(frames)
+        for copy in "ab"
+    ]
+    return Dataset(Task.DETECT, ["ball"], {"train": _named(*names)})
+
+
+@pytest.mark.parametrize(
+    ("path", "frame", "clip"),
+    [
+        # the pitch keypoint export
+        ("/d/train/images/42ba34_9_2_png.rf.fa8b.jpg", "42ba34_9_2_png", "42ba34_9"),
+        ("/d/train/images/121364_0_7_png.rf.fa8b.jpg", "121364_0_7_png", "121364_0"),
+        # the four name families of football_yolo
+        (f"/d/test/images/{LIVETAG}-0042_jpg.rf.0a1b.jpg", f"{LIVETAG}-0042_jpg", LIVETAG),
+        ("/d/valid/images/1000.jpg", "/d/images/1000", "/d/images/#"),
+        ("/d/valid/images/45_12.jpg", "/d/images/45_12", "/d/images/#_#"),
+        ("/d/valid/images/jsladjf310.jpg", "/d/images/jsladjf310", "/d/images/jsladjf"),
+        # an image sequence: the folder is the clip
+        ("/sn/test/S-1/img1/000007.jpg", "/sn/test/S-1/img1/000007", "/sn/test/S-1/img1/#"),
+        ("/demo/train/img1/000007.jpg", "/demo/train/img1/000007", "/demo/train/img1/#"),
+        # the other dataset layouts: COCO, images/<split>
+        ("/d/valid/7.jpg", "/d/7", "/d/#"),
+        ("/d/images/val/7.jpg", "/d/images/7", "/d/images/#"),
+        ("/d/valid/images/c1/7.jpg", "/d/images/c1/7", "/d/images/c1/#"),
+        ("/d/images/val/c1/7.jpg", "/d/images/c1/7", "/d/images/c1/#"),
+        ("/d/validation/images/7.jpg", "/d/images/7", "/d/images/#"),
+        ("/d/train/images/test.jpg", "/d/images/test", "/d/images/test"),
+        ("/d/train/images/crowd.jpg", "/d/images/crowd", "/d/images/crowd"),
+    ],
+)  # fmt: skip
+def test_source_keys_read_dataset_file_names(path, frame, clip):
+    (sample,) = _named(path)
+    assert source_frame(sample) == frame
+    assert source_clip(sample) == clip
+
+
+@pytest.mark.parametrize("seed", range(5))
+@pytest.mark.parametrize(
+    "fractions", [(0.8, 0.2, 0.0), (0.6, 0.2, 0.2), (0.5, 0.0, 0.5), (0.0, 0.0, 1.0)]
+)
+def test_grouped_resplit_keeps_clips_whole(fractions, seed):
+    clips = dict(
+        zip(
+            "abcdefghijklmnop",
+            [8, 8, 7, 7, 6, 6, 5, 5, 4, 4, 3, 3, 2, 2, 1, 1],
+            strict=True,
+        )
+    )
+    ds = _clip_dataset(clips)
+    split = ds.resplit(*fractions, seed=seed, group_by=source_clip)
+    assert sorted(s.image_path for s in split) == sorted(s.image_path for s in ds)
+    assert not any(split.split_leakage().clips.values())
+    for name, fraction in zip(("train", "valid", "test"), fractions, strict=True):
+        assert abs(len(split[name]) - fraction * len(ds)) <= 2 * max(clips.values())
+        assert bool(split[name]) == (fraction > 0)
+    assert split == ds.resplit(*fractions, seed=seed, group_by=source_clip)
+
+
+def test_grouped_resplit_fills_every_split_and_uses_the_seed():
+    uneven = _clip_dataset({"a": 2, "b": 3, "c": 5})
+    split = uneven.resplit(0.8, 0.2, group_by=source_clip)
+    assert [len(split[s]) for s in ("train", "valid")] == [16, 4]
+    even = _clip_dataset(dict.fromkeys("abcdefgh", 1))
+    drawn = {
+        tuple(s.image_path for s in even.resplit(seed=n, group_by=source_clip)["valid"])
+        for n in range(5)
+    }
+    assert len(drawn) > 1
+
+
+def test_split_leakage_counts_planted_duplicates():
+    ds = Dataset(
+        Task.DETECT,
+        ["ball"],
+        {
+            "train": _named(
+                "a_mp4-0001_jpg.rf.1.jpg",
+                "a_mp4-0001_jpg.rf.2.jpg",  # two copies are one shared frame
+                "a_mp4-0002_jpg.rf.1.jpg",
+                "b_mp4-0001_jpg.rf.1.jpg",
+            ),
+            "valid": _named("a_mp4-0001_jpg.rf.3.jpg", "b_mp4-0009_jpg.rf.1.jpg"),
+            "test": _named("c_mp4-0001_jpg.rf.1.jpg"),
+        },
+    )
+    leakage = ds.split_leakage()
+    assert leakage.frames == {
+        ("train", "valid"): ["a_mp4-0001_jpg"],
+        ("train", "test"): [],
+        ("valid", "test"): [],
+    }
+    assert leakage.clips["train", "valid"] == ["a_mp4", "b_mp4"]
+    summary = leakage.summary()
+    assert summary["shared_frames"].tolist() == [1, 0, 0]
+    assert summary["shared_clips"].tolist() == [2, 0, 0]
+    assert summary.loc["train/valid", "example_frame"] == "a_mp4-0001_jpg"
+
+
+@pytest.mark.parametrize("layout", ["yolo", "coco"])
+@pytest.mark.parametrize(
+    "names", [("a_jpg.rf.1.jpg", "a_jpg.rf.2.jpg"), ("7.jpg",) * 2]
+)
+def test_loading_a_test_split_that_copies_valid_warns(tmp_path, caplog, layout, names):
+    root = tmp_path / "set"
+    images = "images" if layout == "yolo" else "."
+    valid = _image(root / "valid" / images / names[0])
+    test = _image(root / "test" / images / names[1])
+    train = _image(root / "train" / images / "z.jpg")
+    if layout == "yolo":
+        config = {s: f"{s}/images" for s in ("train", "test")}
+        config |= {"val": "valid/images", "names": ["ball"]}
+        (root / "data.yaml").write_text(yaml.safe_dump(config))
+    else:
+        for path in (train, valid, test):
+            coco = {
+                "images": [
+                    {"id": 1, "file_name": path.name, "width": 64, "height": 48}
+                ],
+                "categories": [{"id": 1, "name": "ball"}],
+                "annotations": [],
+            }
+            (path.parent / "_annotations.coco.json").write_text(json.dumps(coco))
+    ds = load_dataset(root)
+    assert "test split shares 1 source frame(s) with valid" in caplog.text
+    assert "with train" not in caplog.text
+    caplog.clear()
+    ds.with_split("test", []).resplit(0.5, 0.5)
+    assert not caplog.text
+
+
+def test_yolo_test_entry_naming_the_valid_folder_warns(tmp_path, caplog):
+    load_dataset(_write_yolo(tmp_path))
+    assert "'test' repeats split 'valid'" in caplog.text
+
+
+def test_resplit_warns_when_copies_of_a_frame_reach_the_test_split(caplog):
+    ds = _clip_dataset({"a": 20})
+    ds.resplit(0.5, 0.0, 0.5)
+    assert "the test split shares" in caplog.text
+    caplog.clear()
+    ds.resplit(0.5, 0.0, 0.5, group_by=source_frame)
+    assert not caplog.text
+
+
+def test_exported_clip_frames_with_equal_names_are_not_leakage(tmp_path, caplog):
+    train, test = (
+        [Sample(_image(tmp_path / c / "1.jpg"), 64, 48, Annotations.empty())]
+        for c in ("clip1", "clip2")
+    )
+    ds = Dataset(Task.DETECT, ["ball"], {"train": train, "test": test})
+    again = load_dataset(ds.to_yolo(tmp_path / "out"))  # symlinks to the clips
+    leakage = again.split_leakage()
+    assert leakage.frames == leakage.clips == {("train", "test"): []}
+    assert leakage.summary()[["shared_frames", "shared_clips"]].to_numpy().sum() == 0
+    assert not caplog.text
+
+
+def test_frames_renamed_by_an_export_keep_their_source(tmp_path, caplog):
+    first, second, later = (
+        Sample(_image(tmp_path / name), 64, 48, Annotations.empty())
+        for name in ("clip1/1.jpg", "clip2/1.jpg", "clip2/2.jpg")
+    )
+    splits = {"train": [first, second, later], "test": [second]}
+    ds = Dataset(Task.DETECT, ["ball"], splits)
+    again = load_dataset(ds.to_yolo(tmp_path / "out"))  # clip2/1.jpg as 1_1.jpg
+    assert again.split_leakage() == ds.split_leakage()
+    assert again.split_leakage().frames["train", "test"] == [source_frame(second)]
+    assert "the test split shares 1 source frame(s) with train" in caplog.text
+    assert len({source_clip(s) for s in again["train"]}) == 2
+
+
+def test_empty_yolo_splits_do_not_repeat_each_other(tmp_path, caplog):
+    data_yaml = _write_yolo(tmp_path)
+    for split in ("valid", "test"):
+        (tmp_path / "none" / split).mkdir(parents=True)
+    config = yaml.safe_load(data_yaml.read_text())
+    config |= {"val": "none/valid", "test": "none/test"}
+    data_yaml.write_text(yaml.safe_dump(config))
+    assert load_dataset(data_yaml).split_names == ["train"]
+    assert not caplog.text
+
+
+def test_grouped_resplit_normalises_rounded_fractions():
+    ds = _clip_dataset(dict.fromkeys("abcdefghij", 1))
+    split = ds.resplit(0.149998, 0.849993, 0.0, group_by=source_clip)  # sum 0.999991
+    assert [len(split[s]) for s in ("train", "valid")] == [2, 18]

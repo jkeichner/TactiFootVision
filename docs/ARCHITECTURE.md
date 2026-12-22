@@ -36,7 +36,7 @@ reaches both modes without editing `cli.py` or `run_file.py`.
 
 | Area | Module | Main entry points |
 |---|---|---|
-| Data preparation | `tv.data` | `load_dataset`, `load_pitch_lines`, `Dataset` (`from_clips`, `subset`, `resplit`, `merge`, `with_split`, `summary`, `to_yolo`, `to_coco`), `load_labelled_clip` / `synthetic_pitch_clip` → `LabelledClip` (`UNKNOWN_TEAM`), `broadcast_homographies`, `VideoReader`, `extract_frames`, `load_statsbomb`, `download_demo` → `DemoData` |
+| Data preparation | `tv.data` | `load_dataset`, `load_pitch_lines`, `Dataset` (`from_clips`, `subset`, `resplit`, `merge`, `with_split`, `summary`, `split_leakage` → `SplitLeakage`, `to_yolo`, `to_coco`), `source_frame`, `source_clip`, `load_labelled_clip` / `synthetic_pitch_clip` → `LabelledClip` (`UNKNOWN_TEAM`), `broadcast_homographies`, `VideoReader`, `extract_frames`, `load_statsbomb`, `download_demo` → `DemoData` |
 | Data augmentation | `tv.augment` | `Compose`, `OneOf`, geometric and photometric transforms, `augment_dataset` |
 | Model training | `tv.models` (+ `tv.train`) | `load_model`, `train`, `Model.train`, `TrainConfig`, `TrainResult` |
 | Model inference | `tv.models`, `tv.tracking`, `tv.teams`, `tv.pitch`, `tv.pipeline` | `Model.predict`, `create_tracker`, `TeamClassifier`, `HomographyEstimator`, `Pipeline.run` → `PipelineResult` |
@@ -76,6 +76,7 @@ src/tactifoot_vision/
   run_files/          the shipped presets (default.yaml, rfdetr_sam2.yaml)
   cli.py              `tactifoot` command (init / run / train / evaluate / info)
   data/               annotations.py (Task, Annotations), dataset.py (Sample, Dataset),
+                      split_leakage.py (SplitLeakage, source_frame, source_clip),
                       yolo.py, coco.py (format IO), labelled_clip.py (LabelledClip,
                       load_labelled_clip), soccernet.py, synthetic.py
                       (synthetic_pitch_clip, broadcast_homographies), video.py,
@@ -239,6 +240,20 @@ examples/             one script per functional area
   cumulatively and gives the remainder to the last non-zero split, so a zero
   fraction stays empty. `subset` takes integer counts (NumPy integers too) or
   fractions in `[0, 1]`.
+* `Dataset.resplit(..., group_by=key)` keeps all images with the same key in
+  one split; the fractions still count images and hold within the largest group's size
+  (with few groups a split can stay empty).
+  Two keys are ready made: `source_frame` (a frame and its Roboflow
+  `.rf.<hash>` copies) and `source_clip` (the frame's name without its number).
+  They read file names, so a clip whose images are named otherwise needs its
+  own key function, images numbered anew in every split (`train/images/1.jpg`,
+  `valid/images/1.jpg`) look shared, and their `augment_dataset` copies are not
+  recognised (resplit before augmenting).
+* `Dataset.split_leakage()` → `SplitLeakage`: `frames` and `clips` map each
+  split pair to the shared ones, `summary()` counts them with an example.
+  Loading a YOLO or COCO dataset, or resplitting any, whose test split shares source frames with
+  another split logs a warning, as does a YOLO `data.yaml` that names the same
+  images for two splits (the second is skipped).
 * The YOLO and COCO readers refuse class ids outside the dataset's classes,
   naming the label or annotation file (and the label line). A YOLO label row
   that is neither a box nor a polygon (an odd number of values) fails with
