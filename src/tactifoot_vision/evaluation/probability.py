@@ -175,7 +175,7 @@ def _with_intervals(
     """``statistic`` of the shots' weights: all 1 for ``value``, resampled groups for the interval."""
     if draws < 1:
         raise ValueError(f"draws must be at least 1, got {draws}")
-    group = np.arange(shots) if groups is None else pd.factorize(pd.Series(groups))[0]
+    group = np.arange(shots) if groups is None else pd.factorize(pd.Index(groups))[0]
     if group.shape != (shots,):
         raise ValueError(
             f"groups must hold one id per label ({shots}), got {len(group)}"

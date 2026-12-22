@@ -522,15 +522,16 @@ examples/             one script per functional area
   model of ours. The rows: `log_loss` (probabilities clipped to `[1e-6, 1 -
   1e-6]`), `brier`, `brier_skill_score` (against always predicting the mean
   label of the same shots), `ece` (10 equal-width bins), `auc`,
-  `calibration_slope` and `calibration_intercept` (the logistic regression
-  of the label on the probability's logit, both fitted together, without
-  regularisation). A metric is NaN where it is undefined: with one class,
-  all but `log_loss`, `brier` and `ece`; the calibration line also when the
-  classes' probabilities do not overlap, or too little to fit. `low` and `high` are a 95% interval from a
-  bootstrap that resamples whole `groups` (matches) over the draws where the
-  metric is defined, deterministic under `seed`; without `groups` each shot
-  is its own group, which is too narrow for shots of the same matches, and
-  one group has no interval (NaN). About 4 s for 3,000 shots.
+  `calibration_slope` and `calibration_intercept` (the logistic regression of
+  the label on the probability's logit, both fitted together, without
+  regularisation). A metric is NaN where it is undefined: with one class, all
+  but `log_loss`, `brier` and `ece`; the calibration line also when the
+  classes' probabilities do not overlap, or too little to fit. `low` and
+  `high` are a 95% interval from a bootstrap that resamples whole `groups`
+  (matches) over the draws where the metric is defined, deterministic under
+  `seed`; without `groups` each shot is its own group, which is too narrow for
+  shots of the same matches, and one group has no interval (NaN). About 4 s
+  for 3,000 shots.
 * `compare_probabilities(labels, first, second, groups=None, draws=2000,
   seed=0)` → the same table for the metrics of `first` minus those of
   `second`, both scored on every draw, so the interval is of the paired

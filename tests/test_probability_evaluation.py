@@ -107,11 +107,10 @@ def test_a_draw_that_cannot_be_fitted_does_not_stop_the_bootstrap():
 def test_groups_may_be_pairs():
     labels, p = _shots(40)
     pairs = [(match, half) for match in range(10) for half in (1, 2) for _ in range(2)]
-    numbers = np.repeat(np.arange(20), 2)
-    pd.testing.assert_frame_equal(
-        evaluate_probabilities(labels, p, pairs, draws=20),
-        evaluate_probabilities(labels, p, numbers, draws=20),
-    )
+    expected = evaluate_probabilities(labels, p, np.repeat(np.arange(20), 2), draws=20)
+    for groups in (pairs, pd.MultiIndex.from_tuples(pairs)):
+        table = evaluate_probabilities(labels, p, groups, draws=20)
+        pd.testing.assert_frame_equal(table, expected)
 
 
 def test_a_draw_scores_the_shots_of_the_groups_it_drew_as_often_as_drawn():

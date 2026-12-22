@@ -78,12 +78,13 @@ def test_the_goalkeeper_counts_within_the_radius_only():
 
 @pytest.mark.parametrize("direction", [1, -1])
 @pytest.mark.parametrize("pitch", [METRES, STATSBOMB], ids=["metres", "statsbomb"])
-def test_people_on_and_past_the_edges(pitch, direction):
+@pytest.mark.parametrize("dtype", [np.float32, np.float64])  # the pipeline's is 32
+def test_people_on_and_past_the_edges(dtype, pitch, direction):
     def shot(shooter, opponent, **options):
         return shot_geometry(
-            _place(shooter, pitch, direction),
+            _place(shooter, pitch, direction).astype(dtype),
             direction,
-            opponents=[_place(opponent, pitch, direction)],
+            opponents=[_place(opponent, pitch, direction).astype(dtype)],
             teammates=[],
             pitch=pitch,
             **options,
@@ -92,6 +93,7 @@ def test_people_on_and_past_the_edges(pitch, direction):
     # Halfway from the shooter to a post, then just outside that edge.
     assert shot((103, 34), (104, 32.17))["opponents_in_triangle"] == 1
     assert shot((103, 34), (104, 32.16))["opponents_in_triangle"] == 0
+    assert shot((97, 34), (101, 32.17))["opponents_in_triangle"] == 1
     # Behind the goal line, between the lines through the posts.
     assert shot((93, 34), (106, 34))["opponents_in_triangle"] == 0
     # Exactly at the radius.

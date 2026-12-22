@@ -7,7 +7,9 @@ from tactifoot_vision.pipeline.postprocess import metres_per_unit
 from tactifoot_vision.pitch.pitch import SoccerPitch
 
 _GOAL_WIDTH = 7.32  # metres between the posts
-_EPS = 1e-9  # scaling the pitch units moves a point on an edge by a last bit
+# Tolerance on the edges, in metres (square metres for the triangle's sides):
+# pitch positions are float32, about 1e-5 m off, and more once scaled.
+_EPS = 1e-3
 
 
 def shot_geometry(
