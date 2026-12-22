@@ -36,14 +36,14 @@ reaches both modes without editing `cli.py` or `run_file.py`.
 
 | Area | Module | Main entry points |
 |---|---|---|
-| Data preparation | `tv.data` | `load_dataset`, `load_pitch_lines`, `Dataset` (`from_clips`, `subset`, `resplit`, `merge`, `with_split`, `summary`, `to_yolo`, `to_coco`), `load_labelled_clip` / `synthetic_pitch_clip` → `LabelledClip` (`UNKNOWN_TEAM`), `broadcast_homographies`, `VideoReader`, `extract_frames`, `load_statsbomb`, `download_demo` → `DemoData` |
+| Data preparation | `tv.data` | `load_dataset`, `load_pitch_lines`, `Dataset` (`from_clips`, `subset`, `resplit`, `merge`, `with_split`, `summary`, `split_leakage` → `SplitLeakage`, `to_yolo`, `to_coco`), `source_frame`, `source_clip`, `load_labelled_clip` / `synthetic_pitch_clip` → `LabelledClip` (`UNKNOWN_TEAM`), `broadcast_homographies`, `VideoReader`, `extract_frames`, `load_statsbomb`, `download_demo` → `DemoData` |
 | Data augmentation | `tv.augment` | `Compose`, `OneOf`, geometric and photometric transforms, `augment_dataset` |
 | Model training | `tv.models` (+ `tv.train`) | `load_model`, `train`, `Model.train`, `TrainConfig`, `TrainResult` |
 | Model inference | `tv.models`, `tv.tracking`, `tv.teams`, `tv.pitch`, `tv.pipeline` | `Model.predict`, `create_tracker`, `TeamClassifier`, `HomographyEstimator`, `Pipeline.run` → `PipelineResult` |
-| Evaluation | `tv.evaluation` (+ `Model.evaluate`) | `evaluate`, `evaluate_detector`, `evaluate_lines`, `evaluate_tracking`, `evaluate_tracking_clips` → `TrackingMetrics`, `evaluate_homography` / `evaluate_homography_clips` → `HomographyMetrics`, `evaluate_teams` / `evaluate_teams_clips` → `TeamMetrics`, `compare_with_statsbomb`, `evaluate_probabilities`, `compare_probabilities` |
+| Evaluation | `tv.evaluation` (+ `Model.evaluate`) | `evaluate`, `evaluate_detector`, `evaluate_lines`, `evaluate_tracking`, `evaluate_tracking_clips` → `TrackingMetrics`, `evaluate_homography` / `evaluate_homography_clips` → `HomographyMetrics`, `evaluate_teams` / `evaluate_teams_clips` → `TeamMetrics`, `compare_with_statsbomb`, `save_statsbomb_comparison`, `evaluate_probabilities`, `compare_probabilities` |
 | Match analysis | `tv.analysis` | `attack_direction`, `ball_carriers`, `possession`, `passes`, `pass_counts`, `carrier_table`, `velocities`, `space_control` → `SpaceControl`, `shot_geometry` |
 | Results visualisation | `tv.viz` | `FrameAnnotator`, `PitchRadar`, `warp_to_pitch`, `pitch_to_birds_eye`, `render_video`, `draw_annotations`, `show`, plotting helpers |
-| CLI mode | `tv.run_file`, `tactifoot` | `run_file.load` → `RunFile` (`sections`, `run`, `build_pipeline`, `render_video`); `tactifoot run/train/evaluate/info` |
+| CLI mode | `tv.run_file`, `tactifoot` | `run_file.load` → `RunFile` (`sections`, `run`, `build_pipeline`, `render_video`); `tactifoot init/run/train/evaluate/compare-statsbomb/info` |
 
 Swappable component families sit behind one abstract base class and a
 name registry (`tactifoot_vision/registry.py`):
@@ -74,8 +74,10 @@ src/tactifoot_vision/
   utils.py            setup_logging, resolve_device, require_extra, ensure_dir, cache_dir, next_run_dir
   run_file.py         run files: load (+ overrides, key checks), RunFile.run / build_pipeline / render_video; presets / preset
   run_files/          the shipped presets (default.yaml, rfdetr_sam2.yaml)
-  cli.py              `tactifoot` command (init / run / train / evaluate / info)
+  cli.py              `tactifoot` command (init / run / train / evaluate /
+                      compare-statsbomb / info)
   data/               annotations.py (Task, Annotations), dataset.py (Sample, Dataset),
+                      split_leakage.py (SplitLeakage, source_frame, source_clip),
                       yolo.py, coco.py (format IO), labelled_clip.py (LabelledClip,
                       load_labelled_clip), soccernet.py, synthetic.py
                       (synthetic_pitch_clip, broadcast_homographies), video.py,
@@ -239,6 +241,20 @@ examples/             one script per functional area
   cumulatively and gives the remainder to the last non-zero split, so a zero
   fraction stays empty. `subset` takes integer counts (NumPy integers too) or
   fractions in `[0, 1]`.
+* `Dataset.resplit(..., group_by=key)` keeps all images with the same key in
+  one split; the fractions still count images and hold within the largest group's size
+  (with few groups a split can stay empty).
+  Two keys are ready made: `source_frame` (a frame and its Roboflow
+  `.rf.<hash>` copies) and `source_clip` (the frame's name without its number).
+  They read file names, so a clip whose images are named otherwise needs its
+  own key function, images numbered anew in every split (`train/images/1.jpg`,
+  `valid/images/1.jpg`) look shared, and their `augment_dataset` copies are not
+  recognised (resplit before augmenting).
+* `Dataset.split_leakage()` → `SplitLeakage`: `frames` and `clips` map each
+  split pair to the shared ones, `summary()` counts them with an example.
+  Loading a YOLO or COCO dataset, or resplitting any, whose test split shares source frames with
+  another split logs a warning, as does a YOLO `data.yaml` that names the same
+  images for two splits (the second is skipped).
 * The YOLO and COCO readers refuse class ids outside the dataset's classes,
   naming the label or annotation file (and the label line). A YOLO label row
   that is neither a box nor a polygon (an odd number of values) fails with
@@ -422,8 +438,9 @@ examples/             one script per functional area
 * `evaluate(model, dataset, split="valid")` dispatches on `model.task`:
   `evaluate_detector` → `DetectionMetrics` (mAP50-95, mAP50, mAP75 and the
   per-class table `per_class`, via `supervision.metrics`). Same numbers for
-  every backend, so YOLO and RF-DETR compare fairly. A `lines` model has
-  no dataset metric (`evaluate` says so): `evaluate_lines(model, clips,
+  every backend, so YOLO and RF-DETR compare fairly (scores on a clip-grouped
+  split and their limits: `docs/research/football-yolo-clean-split.md`).
+  A `lines` model has no dataset metric (`evaluate` says so): `evaluate_lines(model, clips,
   smooth=True, estimator=None, independent_frames=False)` runs it and a
   `HomographyEstimator` over labelled clips (then `smooth_homographies` when
   `smooth=True` and `independent_frames=False`; with `independent_frames=True`
@@ -440,6 +457,11 @@ examples/             one script per functional area
   pipeline with `SoccerPitch(120, 80)` so both sides use StatsBomb units. A
   `PipelineResult` is accepted too and goes through `to_freeze_frames(period)`,
   like the exported CSV, so both routes agree.
+* `save_statsbomb_comparison(run, statsbomb, out_dir, *, period=1)` → the same
+  table for a run folder (or its `freeze_frames.csv`) and a `load_statsbomb`
+  path, saved as `statsbomb_comparison.csv` with the distance histogram
+  `statsbomb_distances.png`. A period missing from either side, or no second in
+  common, is a `ValueError` and nothing is written.
 * `evaluate` refuses options its evaluator does not take.
 * `evaluate_tracking(result, clip, iou_threshold=0.5, hota=True)` → `TrackingMetrics`:
   HOTA (with DetA and AssA), IDF1, MOTA, ID switches, false positives and false negatives of a
@@ -1068,6 +1090,7 @@ tactifoot [--log-level LEVEL] run RUN_FILE --video V --output-dir D
 tactifoot train MODEL --data D [--weights W] [--epochs N --batch-size N ... (one flag per TrainConfig field)]
           [--set KEY=VALUE ...]
 tactifoot evaluate MODEL --weights W --data D [--split S] [--set KEY=VALUE ...]
+tactifoot compare-statsbomb RUN --statsbomb S --output-dir D [--period N]
 tactifoot info
 ```
 
@@ -1080,3 +1103,6 @@ tactifoot info
 * `evaluate`: `--set model.KEY=VALUE` goes to `load_model` (`model.device=cuda:1`,
   `model.imgsz=1280`, RF-DETR `model.resolution=...`), `--split` and the other
   `--set` keys to `model.evaluate`; setting `split` by flag and `--set` is an error.
+* `compare-statsbomb`: `tv.evaluation.save_statsbomb_comparison(run, statsbomb,
+  output_dir, **options)`, then one line with the matched objects and the median
+  distance.

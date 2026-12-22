@@ -110,14 +110,20 @@ tactifoot init pipeline.yaml   # a commented run file to edit
 tactifoot run pipeline.yaml --video match.mp4 --output-dir outputs/match
 tactifoot train lines --calibration data/SoccerNetCalibration --gamestate data/SoccerNetGS \
     --epochs 20 --batch-size 12
+tactifoot compare-statsbomb outputs/match --statsbomb data/statsbomb --output-dir outputs/compare
 ```
+
+`compare-statsbomb` matches every StatsBomb 360 object to the nearest detected
+player or goalkeeper. It writes the matches (`statsbomb_comparison.csv`) and
+the histogram of their distances (`statsbomb_distances.png`). Run the pipeline
+in StatsBomb units first: `pitch: {length: 120, width: 80}` in the run file.
 
 ## Contributing
 
 ```bash
 git clone https://github.com/jkeichner/TactiFootVision.git && cd TactiFootVision
 uv sync                 # the package, its dev tools and the notebook kernel
-uv run pytest -q        # the fast suite
+uv run pytest -q        # the fast suite (-n 4 runs it in 4 processes)
 ```
 
 The notebooks are generated from `notebooks/build/`; the examples expect local
