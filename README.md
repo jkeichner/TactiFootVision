@@ -123,7 +123,7 @@ in StatsBomb units first: `pitch: {length: 120, width: 80}` in the run file.
 ```bash
 git clone https://github.com/jkeichner/TactiFootVision.git && cd TactiFootVision
 uv sync                 # the package, its dev tools and the notebook kernel
-uv run pytest -q        # the fast suite
+uv run pytest -q        # the fast suite (-n 4 runs it in 4 processes)
 ```
 
 The notebooks are generated from `notebooks/build/`; the examples expect local
