@@ -1,8 +1,15 @@
 """Fixtures shared by several test modules."""
 
+import os
 from pathlib import Path
 
 import pytest
+
+# One thread per process, set before numpy and torch load: on the tests' tiny
+# matrices and networks a thread pool costs far more than it gives, above all
+# when several pytest workers or suites share the cores.
+os.environ.setdefault("OMP_NUM_THREADS", "1")
+os.environ.setdefault("OPENBLAS_NUM_THREADS", "1")
 
 from tactifoot_vision.pipeline import POSTPROCESSES
 
