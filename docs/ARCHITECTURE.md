@@ -71,7 +71,7 @@ src/tactifoot_vision/
   __init__.py         lazy submodules + flat shortcuts (tv.load_dataset, tv.train, tv.Pipeline, ...)
   registry.py         Registry[T]
   enums.py            StrEnum vocabularies (Role, DetectionKey, Split, modes, registry names)
-  utils.py            setup_logging, resolve_device, require_extra, ensure_dir, cache_dir, next_run_dir
+  utils.py            setup_logging, resolve_device, autocast_dtype, require_extra, ensure_dir, cache_dir, next_run_dir
   run_file.py         run files: load (+ overrides, key checks), RunFile.run / build_pipeline / render_video; presets / preset
   run_files/          the shipped presets (default.yaml, rfdetr_sam2.yaml)
   cli.py              `tactifoot` command (init / run / train / evaluate / info)
@@ -543,6 +543,16 @@ examples/             one script per functional area
   camera predictor with detector-driven re-seeding of new objects). Detections
   overlapping a tracked box never become new tracks; a track whose mask is
   empty on a re-seed frame loses its id.
+  On CUDA, SAM2 runs in bf16 where the GPU has it natively and in fp16 elsewhere.
+  Set it up with the `sam2` extra, a clone of
+  [segment-anything-2-real-time](https://github.com/Gy920/segment-anything-2-real-time)
+  and a checkpoint in the clone's `checkpoints/`. Do not build the clone's
+  compiled extension (`sam2/_C.so`): running without it is the supported setup,
+  and the tracker silences SAM2's warning about it. The extension fills mask
+  holes of up to 8 low-resolution pixels. On 30 broadcast frames with 24 objects
+  that changed 2 mask pixels, no id and no measurable time. It has to be
+  rebuilt for every torch version, by an nvcc of torch's CUDA version and a host
+  compiler that nvcc accepts (nvcc 13.2 fails with GCC 16).
 * `TeamClassifier(embedder="siglip" | "resnet" | Embedder, n_teams=2, reducer="umap" | None)`:
   `fit(crops)`, `predict(crops)`, `fit_predict(crops)`; `extract_crops(frame, boxes, scale=0.8, center_ratio=0.6)`.
   Fits on at most `max_fit_samples` embeddings (at least `n_teams`, checked
