@@ -131,6 +131,21 @@ def test_rfdetr_size_is_read_from_the_checkpoint(args, size):
     assert _infer_size(args, "mine.pth") == size
 
 
+@pytest.mark.parametrize(
+    ("name", "size"),
+    [
+        ("rf-detr-nano.pth", "nano"),
+        ("rf-detr-large.pth", "large-legacy"),
+        ("rf-detr-large-2026.pth", "large"),
+        ("my-large-legacy.pth", "large-legacy"),
+        ("mine.pth", "base"),
+    ],
+)
+def test_rfdetr_size_without_a_recorded_architecture_is_in_the_name(name, size):
+    pytest.importorskip("rfdetr")
+    assert _infer_size({}, name) == size
+
+
 def test_rfdetr_old_large_checkpoint_as_large_names_the_right_size():
     pytest.importorskip("rfdetr")
     with pytest.raises(ValueError, match="pass size='large-legacy'"):
@@ -215,6 +230,15 @@ def _write_log(path: Path, *epochs: tuple[float, float]) -> None:
     path.write_text("\n".join(rows) + "\n")
 
 
+def _write_best(path: Path, epoch: int, source: str) -> Path:
+    """What RF-DETR's ``checkpoint_best_total.pth`` says about where it is from."""
+    import torch
+
+    progress = {"epoch_progress": {"current": {"completed": epoch}}}
+    torch.save({"loops": {"fit_loop": progress}, "best_total_source": source}, path)
+    return path
+
+
 def test_rfdetr_log_becomes_history_and_best_metrics(tmp_path):
     log = tmp_path / "metrics.csv"
     _write_log(log, (0.3, 0.2), (0.4, 0.5))
@@ -223,17 +247,21 @@ def test_rfdetr_log_becomes_history_and_best_metrics(tmp_path):
     assert list(history["train/loss"]) == [1.0, 0.5]
     assert list(history["val/mAP_50_95"]) == [0.3, 0.4]
     assert "test/mAP_50_95" not in history
-    metrics = _final_metrics(history)
+
+    best = tmp_path / "checkpoint_best_total.pth"
+    metrics = _final_metrics(history, _write_best(best, 2, "ema"))
     assert metrics == pytest.approx({"map50_95": 0.5, "map50": 0.7, "map75": 0.6})
+    # Options such as best_model_metric="mar" may keep an epoch with a lower mAP.
+    metrics = _final_metrics(history, _write_best(best, 1, "regular"))
+    assert metrics == pytest.approx({"map50_95": 0.3, "map50": 0.5, "map75": 0.4})
 
 
-def test_rfdetr_best_metrics_prefer_regular_model_on_ties(tmp_path):
+def test_rfdetr_best_epoch_before_a_resume_has_no_metrics(tmp_path):
     log = tmp_path / "metrics.csv"
-    _write_log(log, (0.3, 0.1), (0.2, 0.3))
-    history = _read_log(log)
-    history.loc[1, "val/ema_mAP_50"] = 0.9
-    # Both models peak at 0.3; the regular one (epoch 1) is kept, like RF-DETR does.
-    assert _final_metrics(history)["map50"] == pytest.approx(0.5)
+    _write_log(log, (0.3, 0.2))
+    history = _read_log(log).assign(epoch=[5])
+    best = _write_best(tmp_path / "checkpoint_best_total.pth", 3, "regular")
+    assert _final_metrics(history, best) == {}
 
 
 # ------------------------------------------------------- Ultralytics helpers
@@ -342,12 +370,14 @@ class _FakeRFDETR:
     """Trains like RF-DETR: leaves ``metrics.csv`` and the best checkpoint."""
 
     model_config = SimpleNamespace(patch_size=16, num_windows=2)
+    keeps_a_best_epoch = True
 
     def train(self, **kwargs):
         run_dir = Path(kwargs["output_dir"])
         assert not (run_dir / "metrics.csv").exists()
         _write_log(run_dir / "metrics.csv", (0.3, 0.2))
-        (run_dir / "checkpoint_best_total.pth").write_bytes(b"")
+        if self.keeps_a_best_epoch:
+            _write_best(run_dir / "checkpoint_best_total.pth", 1, "regular")
 
 
 @pytest.fixture
@@ -380,6 +410,15 @@ def test_rerunning_into_the_same_run_folder_starts_a_fresh_history(
     second = model.train(dataset, **options)
     assert first.run_dir == second.run_dir
     assert len(first.history) == len(second.history) == 1
+
+
+def test_rfdetr_never_returns_the_checkpoint_of_an_earlier_run(fake_rfdetr, tmp_path):
+    dataset = _tiny_dataset(tmp_path)
+    options = {"output_dir": tmp_path / "runs", "exist_ok": True}
+    fake_rfdetr.train(dataset, **options)
+    fake_rfdetr._rf.keeps_a_best_epoch = False  # as with skip_best_epochs >= epochs
+    with pytest.raises(RuntimeError, match="without writing .*checkpoint_best_total"):
+        fake_rfdetr.train(dataset, **options)
 
 
 class _RecordingBar:

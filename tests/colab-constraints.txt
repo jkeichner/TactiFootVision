@@ -1,5 +1,5 @@
 # What the default Google Colab runtime ships, for the colab smoke job in CI:
-# `pip install dist/*.whl -c tests/colab-constraints.txt` must resolve without
+# installing the wheel with [rfdetr] and `-c tests/colab-constraints.txt` must resolve without
 # downgrading any of these. Source: https://github.com/googlecolab/backend-info
 # (pip-freeze.gpu.txt, read 2026-12-22; Python 3.13, Ubuntu 24.04). Update it
 # when Colab publishes a new runtime (research.google.com/colaboratory/runtime-version-faq.html)

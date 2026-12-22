@@ -248,11 +248,14 @@ class RFDETRDetector(Model):
         kwargs |= options
         logger.info("RF-DETR training arguments: %s", kwargs)
 
+        best = run_dir / "checkpoint_best_total.pth"
+        earlier = best.stat().st_mtime_ns if best.is_file() else None
         self._rf.train(**kwargs)
         # Predict at the resolution the weights were trained at.
         self.resolution = int(kwargs["resolution"])
-        best = run_dir / "checkpoint_best_total.pth"
-        if not best.is_file():
+        # RF-DETR keeps no checkpoint when no epoch may be the best one (options
+        # such as skip_best_epochs); one of an earlier run is not this run's.
+        if not best.is_file() or best.stat().st_mtime_ns == earlier:
             raise RuntimeError(f"RF-DETR training finished without writing {best}")
         history = _read_log(run_dir / "metrics.csv")
         return TrainResult(
@@ -260,7 +263,7 @@ class RFDETRDetector(Model):
             weights=best,
             run_dir=run_dir,
             history=history,
-            metrics=_final_metrics(history),
+            metrics=_final_metrics(history, best),
         )
 
 
@@ -328,7 +331,15 @@ def _infer_size(args: Mapping[str, Any], path: str | Path) -> str:
 
     if not any(args.get(field) is not None for field in _ARCHITECTURE_FIELDS):
         # No architecture recorded: trust a hosted name such as "rf-detr-nano.pth".
-        return next((s for s in SIZES if f"-{s}" in Path(path).name), "base")
+        # "rf-detr-large.pth" is the old large, so the names rfdetr gives go first.
+        name = Path(path).name
+        hosted = {
+            _default(getattr(rfdetr.config, config), "pretrain_weights"): size
+            for size, (_, config) in SIZES.items()
+        }
+        return hosted.get(name) or next(
+            (s for s in reversed(SIZES) if f"-{s}" in name), "base"
+        )
     fitting = [s for s in SIZES if not _mismatches(args, s)]
     if not fitting:
         raise ValueError(
@@ -416,32 +427,26 @@ def _read_log(path: Path) -> pd.DataFrame:
     log = pd.read_csv(path)
     log = log[[c for c in log if c != "step" and not c.startswith("test/")]]
     log = log.dropna(how="all", subset=[c for c in log if c != "epoch"])
-    history = log.groupby("epoch", as_index=False).first()  # first non-empty value
+    history = log.groupby("epoch", as_index=False).last()  # last non-empty value
     history["epoch"] += 1  # RF-DETR counts from 0; report epochs 1..N like Ultralytics
     return history
 
 
-def _final_metrics(history: pd.DataFrame) -> dict[str, float]:
-    """Validation metrics of the epoch behind ``checkpoint_best_total.pth``.
+def _final_metrics(history: pd.DataFrame, best: Path) -> dict[str, float]:
+    """Validation metrics of the epoch and the weights (regular or EMA) in ``best``.
 
-    RF-DETR keeps the best epoch of the regular and of the EMA model and copies
-    the EMA one only if it is strictly better, so the same rule applies here.
+    RF-DETR records both in ``checkpoint_best_total.pth``, so they hold for every
+    way to pick it (``best_model_metric``, ``smooth_alpha``, ...).
     """
-    best: tuple[float, str, int] | None = None
-    for prefix in ("val/", "val/ema_"):
-        column = f"{prefix}mAP_50_95"
-        if column not in history or history[column].isna().all():
-            continue
-        row = int(history[column].idxmax())
-        value = float(history.at[row, column])
-        if best is None or value > best[0]:
-            best = (value, prefix, row)
-    if best is None:
-        return {}
-    _, prefix, row = best
-    metrics = {
-        name: float(history.at[row, f"{prefix}{column}"])
+    import torch
+
+    checkpoint = torch.load(best, map_location="cpu", weights_only=False, mmap=True)
+    epoch = checkpoint["loops"]["fit_loop"]["epoch_progress"]["current"]["completed"]
+    prefix = "val/ema_" if checkpoint["best_total_source"] == "ema" else "val/"
+    # The last validated epoch up to it; none when it is from before a resume.
+    row = history[history["epoch"] <= epoch].tail(1)
+    return {
+        name: float(row[f"{prefix}{column}"].iloc[0])
         for name, column in _COCO_STATS.items()
-        if f"{prefix}{column}" in history
+        if len(row) and f"{prefix}{column}" in row
     }
-    return metrics

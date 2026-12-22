@@ -63,13 +63,21 @@ def test_bytetrack_empty_output_keeps_data_keys():
     assert len(tracked) == 0 and "class_name" in tracked.data
 
 
-def test_bytetrack_reset_uses_video_fps_unless_fixed():
-    tracker = ByteTrackTracker(lost_track_buffer=30)
-    tracker.reset(fps=60)
-    assert tracker._tracker.maximum_frames_without_update == 60
-    fixed = ByteTrackTracker(lost_track_buffer=30, frame_rate=30)
-    fixed.reset(fps=60)
-    assert fixed._tracker.maximum_frames_without_update == 30
+@pytest.mark.parametrize(
+    ("frame_rate", "fps", "longest_gap"),
+    [(None, 25, 26), (None, 60, 61), (30, 60, 31)],  # as sv.ByteTrack 0.25.1
+)
+def test_bytetrack_keeps_a_lost_track_for_the_buffer(frame_rate, fps, longest_gap):
+    seen, nothing = _detections([[0, 0, 40, 90]], ["player"]), _detections([], [])
+
+    def id_after(gap: int) -> int:
+        tracker = ByteTrackTracker(lost_track_buffer=30, frame_rate=frame_rate)
+        tracker.reset(fps=fps)
+        for detections in [seen, seen, *[nothing] * gap, seen, seen]:
+            tracked = tracker.update(detections, FRAME)
+        return int(tracked.tracker_id[0])
+
+    assert (id_after(longest_gap), id_after(longest_gap + 1)) == (1, 2)
 
 
 def _scene(frame: int) -> dict[str, tuple[list[float], float]]:
@@ -91,7 +99,9 @@ def _scene(frame: int) -> dict[str, tuple[list[float], float]]:
         "late": frame < 12,
         "occluded": 30 <= frame < 46,  # shorter than the buffer of 25 frames
         "gone": 10 <= frame < 50,  # longer than it
-        "blip": frame != 55,  # a false positive seen once
+        # A false positive seen once, after the last new track: sv.ByteTrack
+        # spent an id on it, so later ids would differ by one.
+        "blip": frame != 55,
     }
     return {name: seen for name, seen in people.items() if not hidden.get(name)}
 
