@@ -372,7 +372,9 @@ def line_start(ev: Evidence, prob: "_Problem") -> np.ndarray | None:
     a = np.vstack(rows)
     if len(a) < 8:
         return None
-    _, s, vt = np.linalg.svd(a)  # vt is 9 x 9 even for the minimal 8 x 9 system
+    # vt must be 9 x 9: the minimal 8 x 9 system needs the full factors. For more
+    # rows they only add an unused n x n matrix, which OpenBLAS builds on every core.
+    _, s, vt = np.linalg.svd(a, full_matrices=len(a) < 9)
     if len(s) < 8 or s[7] < 1e-6 * s[0]:  # rank 8: one null vector, the matrix
         return None
     hn = vt[-1].reshape(3, 3)
