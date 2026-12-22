@@ -66,10 +66,83 @@ def test_bytetrack_empty_output_keeps_data_keys():
 def test_bytetrack_reset_uses_video_fps_unless_fixed():
     tracker = ByteTrackTracker(lost_track_buffer=30)
     tracker.reset(fps=60)
-    assert tracker._tracker.max_time_lost == 60
+    assert tracker._tracker.maximum_frames_without_update == 60
     fixed = ByteTrackTracker(lost_track_buffer=30, frame_rate=30)
     fixed.reset(fps=60)
-    assert fixed._tracker.max_time_lost == 30
+    assert fixed._tracker.maximum_frames_without_update == 30
+
+
+def _scene(frame: int) -> dict[str, tuple[list[float], float]]:
+    """Name -> (box, confidence) of the people a detector sees in one frame of a 25 fps clip."""
+
+    def box(x: float, y: float) -> list[float]:
+        return [x, y, x + 24, y + 60]
+
+    people = {
+        "steady": (box(100 + 3 * frame, 100), 0.9),
+        "crossing": (box(340 - 4 * frame, 125), 0.85),  # passes over "steady"
+        "faint": (box(600, 100 + 2 * frame), 0.18 if 20 <= frame < 26 else 0.8),
+        "late": (box(900 - 2 * frame, 300), 0.7),
+        "occluded": (box(300 + 2 * frame, 400), 0.9),
+        "gone": (box(800, 500), 0.9),
+        "blip": (box(1100, 50), 0.6),
+    }
+    hidden = {
+        "late": frame < 12,
+        "occluded": 30 <= frame < 46,  # shorter than the buffer of 25 frames
+        "gone": 10 <= frame < 50,  # longer than it
+        "blip": frame != 55,  # a false positive seen once
+    }
+    return {name: seen for name, seen in people.items() if not hidden.get(name)}
+
+
+# Name -> [first frame, last frame, id] of each run of frames with one id, as
+# sv.ByteTrack of supervision 0.25.1 (the backend until 2026-12) gave them.
+_IDS = {
+    1: {
+        "steady": [[0, 64, 1]],
+        "crossing": [[0, 64, 2]],
+        "faint": [[0, 64, 3]],
+        "occluded": [[0, 29, 4], [46, 64, 4]],
+        "gone": [[0, 9, 5], [51, 64, 7]],
+        "late": [[13, 64, 6]],
+    },
+    3: {
+        "steady": [[3, 64, 1]],
+        "crossing": [[3, 64, 2]],
+        "faint": [[3, 64, 3]],
+        "occluded": [[3, 29, 4], [46, 64, 4]],
+        "gone": [[3, 9, 5], [53, 64, 7]],
+        "late": [[15, 64, 6]],
+    },
+}
+
+
+@pytest.mark.parametrize("minimum_consecutive_frames", [1, 3])
+def test_bytetrack_gives_the_ids_of_supervisions_bytetrack(minimum_consecutive_frames):
+    tracker = ByteTrackTracker(minimum_consecutive_frames=minimum_consecutive_frames)
+    tracker.reset(fps=25)
+    runs: dict[str, list[list[int]]] = {}
+    for frame in range(65):
+        scene = _scene(frame)
+        tracked = tracker.update(
+            sv.Detections(
+                xyxy=np.array([box for box, _ in scene.values()], dtype=np.float32),
+                confidence=np.array([c for _, c in scene.values()], dtype=np.float32),
+                class_id=np.zeros(len(scene), dtype=int),
+                data={"class_name": np.array(list(scene))},
+            ),
+            FRAME,
+        )
+        names = [str(name) for name in tracked.data["class_name"]]
+        assert names == [name for name in scene if name in names]  # the input's order
+        for name, track_id in zip(names, tracked.tracker_id, strict=True):
+            of_name = runs.setdefault(name, [])
+            if of_name and of_name[-1][1:] == [frame - 1, track_id]:
+                of_name[-1][1] = frame
+            else:
+                of_name.append([frame, frame, int(track_id)])
+    assert runs == _IDS[minimum_consecutive_frames]
 
 
 # ----------------------------------------------------------------------- SAM2

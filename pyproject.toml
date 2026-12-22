@@ -28,11 +28,12 @@ classifiers = [
 # (checked by the colab smoke job in CI).
 dependencies = [
     "huggingface-hub>=0.36.2,<2",  # download_demo; Colab ships 1.x
-    "numpy>=2.1,<3",  # 2.1 verified by the previous lock; the rfdetr extra caps it below 2.4
+    "numpy>=2.1,<3",  # 2.1 verified by an earlier lock
     "ultralytics>=8.4.201,<9",
     "pydantic>=2.14.1,<3",
     "pyyaml>=6.0.3",
-    "supervision>=0.25.1,<0.26",  # 0.26 removed sv.ByteTrack (moved to the trackers library)
+    "supervision>=0.34.2,<1",
+    "trackers>=2.7.1,<3",  # ByteTrack, which supervision dropped in 0.26
     "opencv-python>=5.0.0.93",  # what ultralytics and supervision pull too
     "torch>=2.11,<3",
     "torchvision>=0.26",
@@ -49,12 +50,14 @@ dependencies = [
 
 # Optional backends; a missing one says which extra to install (utils.require_extra).
 [project.optional-dependencies]
-# RF-DETR detector. 1.4+ pins supervision>=0.29 and transformers>=5 and changes
-# the internals this backend uses; upgrading is its own ticket.
-# 1.3 imports transformers 4 internals and, in its COCO metrics, converts a
-# 1-element array to a scalar, an error since numpy 2.4 (Colab ships 2.4, so
-# this extra downgrades numpy there; the rfdetr upgrade is backlog ticket 06).
-rfdetr = ["rfdetr>=1.3.0,<1.4", "transformers<5", "numpy<2.4"]
+# RF-DETR detector, and what training it needs: rfdetr[train] would also bring
+# roboflow, whose typer<0.26 clashes with the transformers Colab ships.
+rfdetr = [
+    "rfdetr>=1.13.2,<2",
+    "pytorch-lightning>=2.6.6,<3",
+    "torchmetrics[detection]>=1.8.2,<1.9",
+    "faster-coco-eval>=1.7.2",
+]
 # The SAM2 tracker also needs https://github.com/Gy920/segment-anything-2-real-time
 # cloned to external/ (it is not pip-installable).
 sam2 = ["hydra-core>=1.3.2", "iopath>=0.1.10"]
