@@ -243,8 +243,9 @@ examples/             one script per functional area
   Two keys are ready made: `source_frame` (a frame and its Roboflow
   `.rf.<hash>` copies) and `source_clip` (the frame's name without its number).
   They read file names, so a clip whose images are named otherwise needs its
-  own key function, images numbered anew in every split look shared, and
-  `augment_dataset` copies are not recognised (resplit before augmenting).
+  own key function, images numbered anew in every split (`train/images/1.jpg`,
+  `valid/images/1.jpg`) look shared, and their `augment_dataset` copies are not
+  recognised (resplit before augmenting).
 * `Dataset.split_leakage()` → `SplitLeakage`: `frames` and `clips` map each
   split pair to the shared ones, `summary()` counts them with an example.
   Loading or resplitting a dataset whose test split shares source frames with

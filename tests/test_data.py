@@ -655,7 +655,11 @@ def _clip_dataset(clips):
         ("/d/valid/images/45_12.jpg", "/d/images/45_12", "/d/images/#_#"),
         ("/d/valid/images/jsladjf310.jpg", "/d/images/jsladjf310", "/d/images/jsladjf"),
         # an image sequence: the folder is the clip
-        ("/sn/test/SNMOT-1/img1/000007.jpg", "/sn/SNMOT-1/img1/000007", "/sn/SNMOT-1/img1/#"),
+        ("/sn/test/S-1/img1/000007.jpg", "/sn/test/S-1/img1/000007", "/sn/test/S-1/img1/#"),
+        ("/demo/train/img1/000007.jpg", "/demo/train/img1/000007", "/demo/train/img1/#"),
+        # the other dataset layouts: COCO, images/<split>
+        ("/d/valid/7.jpg", "/d/7", "/d/#"),
+        ("/d/images/val/7.jpg", "/d/images/7", "/d/images/#"),
         ("/d/validation/images/7.jpg", "/d/images/7", "/d/images/#"),
         ("/d/train/images/test.jpg", "/d/images/test", "/d/images/test"),
         ("/d/train/images/crowd.jpg", "/d/images/crowd", "/d/images/crowd"),
@@ -788,6 +792,20 @@ def test_exported_clip_frames_with_equal_names_are_not_leakage(tmp_path, caplog)
     assert not caplog.text
 
 
+def test_frames_renamed_by_an_export_keep_their_source(tmp_path, caplog):
+    first, second, later = (
+        Sample(_image(tmp_path / name), 64, 48, Annotations.empty())
+        for name in ("clip1/1.jpg", "clip2/1.jpg", "clip2/2.jpg")
+    )
+    splits = {"train": [first, second, later], "test": [second]}
+    ds = Dataset(Task.DETECT, ["ball"], splits)
+    again = load_dataset(ds.to_yolo(tmp_path / "out"))  # clip2/1.jpg as 1_1.jpg
+    assert again.split_leakage() == ds.split_leakage()
+    assert again.split_leakage().frames["train", "test"] == [source_frame(second)]
+    assert "the test split shares 1 source frame(s) with train" in caplog.text
+    assert len({source_clip(s) for s in again["train"]}) == 2
+
+
 def test_empty_yolo_splits_do_not_repeat_each_other(tmp_path, caplog):
     data_yaml = _write_yolo(tmp_path)
     for split in ("valid", "test"):
@@ -800,6 +818,6 @@ def test_empty_yolo_splits_do_not_repeat_each_other(tmp_path, caplog):
 
 
 def test_grouped_resplit_normalises_rounded_fractions():
-    ds = _clip_dataset(dict.fromkeys(map(str, range(3000)), 1))
-    split = ds.resplit(0.333333, 0.333333, 0.333333, group_by=source_clip)
-    assert [len(split[s]) for s in ("train", "valid", "test")] == [2000] * 3
+    ds = _clip_dataset(dict.fromkeys("abcdefghij", 1))
+    split = ds.resplit(0.149998, 0.849993, 0.0, group_by=source_clip)  # sum 0.999991
+    assert [len(split[s]) for s in ("train", "valid")] == [2, 18]

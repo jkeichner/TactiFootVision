@@ -26,19 +26,22 @@ def source_frame(sample: "Sample") -> str:
     """The video frame or photo ``sample`` comes from, the same for its Roboflow copies.
 
     For a Roboflow export this is the file name before ``.rf.<hash>``. Any
-    other image is known by its path (symlinks resolved) without the split
-    folder and the suffix, so ``valid/images/7.jpg`` and ``test/images/7.jpg``
-    are one frame while image 7 of two clip folders is two. Images numbered
-    anew in every split therefore look shared, and the ``_aug<k>`` copies of
-    :func:`~tactifoot_vision.augment.augment_dataset` look like frames of
-    their own: resplit before augmenting.
+    other image is known by its path (symlinks resolved) without the suffix and
+    the split folder of the YOLO and COCO layouts, so ``valid/images/7.jpg``
+    and ``test/images/7.jpg`` are one frame while image 7 of two clip folders
+    is two. Images numbered anew in every split therefore look shared, and
+    their ``_aug<k>`` copies by :func:`~tactifoot_vision.augment.augment_dataset`
+    look like frames of their own: resplit before augmenting.
     """
     stem = sample.image_path.stem
     if _ROBOFLOW_COPY.search(stem):
         return _ROBOFLOW_COPY.sub("", stem)
-    folder = PurePosixPath(sample.image_path.resolve().parent.as_posix())
-    kept = (part for part in folder.parts if part not in _SPLIT_FOLDERS)
-    return str(PurePosixPath(*kept) / stem)
+    path = PurePosixPath(sample.image_path.resolve().as_posix())
+    folders = list(path.parent.parts)
+    split_at = -2 if folders[-1] == "images" else -1  # <split>/images or <split>
+    if folders[split_at] in _SPLIT_FOLDERS:
+        del folders[split_at]
+    return str(PurePosixPath(*folders) / path.stem)
 
 
 def source_clip(sample: "Sample") -> str:
