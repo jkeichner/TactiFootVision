@@ -76,7 +76,36 @@ def test_the_goalkeeper_counts_within_the_radius_only():
     assert wider["opponents_within_radius"] == 2
 
 
-@pytest.mark.parametrize("goalkeeper", [None, (np.nan, np.nan)])
+@pytest.mark.parametrize("direction", [1, -1])
+@pytest.mark.parametrize("pitch", [METRES, STATSBOMB], ids=["metres", "statsbomb"])
+def test_people_on_and_past_the_edges(pitch, direction):
+    def shot(shooter, opponent, **options):
+        return shot_geometry(
+            _place(shooter, pitch, direction),
+            direction,
+            opponents=[_place(opponent, pitch, direction)],
+            teammates=[],
+            pitch=pitch,
+            **options,
+        )
+
+    # Halfway from the shooter to a post, then just outside that edge.
+    assert shot((103, 34), (104, 32.17))["opponents_in_triangle"] == 1
+    assert shot((103, 34), (104, 32.16))["opponents_in_triangle"] == 0
+    # Behind the goal line, between the lines through the posts.
+    assert shot((93, 34), (106, 34))["opponents_in_triangle"] == 0
+    # Exactly at the radius.
+    assert shot((90, 34), (93, 34), radius=3)["opponents_within_radius"] == 1
+    # From the goal line the triangle is the stretch to the far post.
+    assert shot((105, 25), (105, 35))["opponents_in_triangle"] == 1
+    assert shot((105, 25), (105, 60))["opponents_in_triangle"] == 0
+    # The goalkeeper on the shooter's right.
+    keeper = _place((102, 36), pitch, direction)
+    offset = shot((95, 34), (90, 34), goalkeeper=keeper)["goalkeeper_offset"]
+    assert offset == pytest.approx(-2)
+
+
+@pytest.mark.parametrize("goalkeeper", [None, (np.nan, np.nan), (np.inf, 34)])
 def test_nobody_around_the_shooter(goalkeeper):
     shot = shot_geometry((94, 34), 1, opponents=[], teammates=[], goalkeeper=goalkeeper)
     for name in ("opponents_in_triangle", "teammates_in_triangle", "opponents_within_radius"):  # fmt: skip

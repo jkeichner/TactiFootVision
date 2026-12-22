@@ -88,6 +88,32 @@ def test_the_calibration_line_holds_when_the_classes_barely_overlap():
     assert (labels - fitted) @ logits == pytest.approx(0, abs=1e-6)
 
 
+def test_an_overlap_too_small_to_fit_has_no_calibration_line():
+    # One far probability and a cluster that overlaps by about 1e-9: the slope
+    # of the maximum, about 1e9, is lost in rounding.
+    close = 0.5 + np.arange(4) * 1e-9
+    for step in (1, 0.316, 1e-2):
+        p = [0.01, *(0.5 + (close - 0.5) * step)]
+        value = evaluate_probabilities([0, 0, 1, 0, 1], p, draws=20)["value"]
+        assert value[["calibration_slope", "calibration_intercept"]].isna().all()
+
+
+def test_a_draw_that_cannot_be_fitted_does_not_stop_the_bootstrap():
+    p = np.array([1] + [0.1] * 3 + [0.10000001] * 3 + [0.3], dtype=np.float32)
+    table = evaluate_probabilities([1, 0, 0, 1, 0, 1, 1, 0], p, draws=10)
+    assert table["value"].notna().all()
+
+
+def test_groups_may_be_pairs():
+    labels, p = _shots(40)
+    pairs = [(match, half) for match in range(10) for half in (1, 2) for _ in range(2)]
+    numbers = np.repeat(np.arange(20), 2)
+    pd.testing.assert_frame_equal(
+        evaluate_probabilities(labels, p, pairs, draws=20),
+        evaluate_probabilities(labels, p, numbers, draws=20),
+    )
+
+
 def test_a_draw_scores_the_shots_of_the_groups_it_drew_as_often_as_drawn():
     labels, p = _shots(60)
     groups = np.repeat(["a", "b", "c"], [10, 20, 30])
@@ -165,6 +191,8 @@ def test_the_paired_difference():
         ([0, 1], [0.1, np.nan], {}, "without NaN"),
         ([0, 1], [0.1, 0.2], {"groups": ["a"]}, "one id per label"),
         ([0, 1], [0.1, 0.2], {"groups": ["a", None]}, "missing ids"),
+        ([0, 1], [0.1, 0.2], {"groups": ["a", np.nan]}, "missing ids"),
+        ([0, 1], [0.1, 0.2], {"groups": np.zeros((2, 2))}, "1-dimensional"),
         ([0, 1], [0.1, 0.2], {"draws": 0}, "draws"),
     ],
 )

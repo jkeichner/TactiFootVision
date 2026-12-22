@@ -10,6 +10,7 @@ from scipy.special import expit, logit
 _INTERVAL = (2.5, 97.5)  # percentiles of the bootstrap draws: a 95% interval
 _CLIP = 1e-6  # log-loss and logits of a probability of exactly 0 or 1 are infinite
 _ECE_BINS = 10
+_SINGULAR = 1e-12  # inverse condition number below which a fit is undetermined
 
 
 def evaluate_probabilities(
@@ -42,7 +43,8 @@ def evaluate_probabilities(
 
     A metric is NaN where it is undefined: with one class only, everything but
     ``log_loss``, ``brier`` and ``ece``; the calibration line also when the
-    probabilities are all equal or separate the classes completely.
+    probabilities are all equal or those of the two classes do not overlap
+    (sharing only a boundary value included), or overlap too little to fit.
 
     ``low`` and ``high`` come from a bootstrap that resamples whole groups
     with replacement ``draws`` times, over the draws where the metric is
@@ -131,7 +133,8 @@ def _calibration_line(
     """Slope and intercept of the logistic regression of ``y`` on ``z``, by Newton's method.
 
     NaN when the classes do not overlap in ``z``: the likelihood then has no
-    finite maximum (or, with every ``z`` equal, no single one).
+    finite maximum (or, with every ``z`` equal, no single one). NaN too when
+    they overlap by so little that floats cannot tell where the maximum is.
     """
     ones, zeros = z[y == 1], z[y == 0]
     if ones.min() >= zeros.max() or zeros.min() >= ones.max():
@@ -149,15 +152,17 @@ def _calibration_line(
         fitted = expit(design @ line)
         gradient = design.T @ (w * (fitted - y))
         hessian = design.T @ (design * (w * fitted * (1 - fitted))[:, None])
+        if np.linalg.det(hessian) <= _SINGULAR * np.trace(hessian) ** 2:
+            return np.nan, np.nan
         step = np.linalg.solve(hessian, gradient)
         # A full step can overshoot when the classes barely overlap.
         while (updated := loss(line - step)) > current and np.abs(step).max() > 1e-9:
             step /= 2
         line, current = line - step, updated
         if np.abs(step).max() <= 1e-9:
-            break
-    slope = line[0] / spread
-    return slope, line[1] - slope * centre
+            slope = line[0] / spread
+            return slope, line[1] - slope * centre
+    return np.nan, np.nan
 
 
 def _with_intervals(
@@ -170,7 +175,7 @@ def _with_intervals(
     """``statistic`` of the shots' weights: all 1 for ``value``, resampled groups for the interval."""
     if draws < 1:
         raise ValueError(f"draws must be at least 1, got {draws}")
-    group = np.arange(shots) if groups is None else pd.factorize(np.asarray(groups))[0]
+    group = np.arange(shots) if groups is None else pd.factorize(pd.Series(groups))[0]
     if group.shape != (shots,):
         raise ValueError(
             f"groups must hold one id per label ({shots}), got {len(group)}"

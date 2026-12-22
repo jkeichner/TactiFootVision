@@ -7,6 +7,7 @@ from tactifoot_vision.pipeline.postprocess import metres_per_unit
 from tactifoot_vision.pitch.pitch import SoccerPitch
 
 _GOAL_WIDTH = 7.32  # metres between the posts
+_EPS = 1e-9  # scaling the pitch units moves a point on an edge by a last bit
 
 
 def shot_geometry(
@@ -79,6 +80,8 @@ def shot_geometry(
     keeper = np.full(2, np.nan) if goalkeeper is None else np.asarray(goalkeeper, float)
     if keeper.shape != (2,):
         raise ValueError(f"goalkeeper must be one (x, y) position, got {goalkeeper}")
+    if not np.isfinite(keeper).all():
+        keeper = np.full(2, np.nan)
 
     # From here on, vectors from the shooter in metres.
     origin = origin * scale
@@ -98,7 +101,7 @@ def shot_geometry(
         "teammates_in_triangle": _count_in_triangle(to_teammates, to_posts),
         "nearest_opponent": float(min(opponent_distances, default=np.nan)),
         "opponents_within_radius": int(
-            (opponent_distances <= radius).sum() + (keeper_distance <= radius)
+            (np.append(opponent_distances, keeper_distance) <= radius + _EPS).sum()
         ),
         "goalkeeper_distance": float(keeper_distance),
         "goalkeeper_goal_distance": float(np.hypot(*(to_keeper - to_goal))),
@@ -130,4 +133,10 @@ def _count_in_triangle(points: np.ndarray, posts: np.ndarray) -> int:
         _cross(second - first, points - first),
         _cross(-second, points - second),
     ])  # fmt: skip
-    return int(((sides >= 0).all(axis=0) | (sides <= 0).all(axis=0)).sum())
+    inside = (sides >= -_EPS).all(axis=0) | (sides <= _EPS).all(axis=0)
+    # From the goal line the triangle is a segment, and every point of that
+    # line passes the test of its sides: the segment's ends bound it.
+    corners = np.vstack([[0, 0], posts])
+    inside &= (points >= corners.min(axis=0) - _EPS).all(axis=1)
+    inside &= (points <= corners.max(axis=0) + _EPS).all(axis=1)
+    return int(inside.sum())
