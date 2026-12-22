@@ -444,6 +444,8 @@ examples/             one script per functional area
   `smooth=True` and `independent_frames=False`; with `independent_frames=True`
   the estimator resets before each frame and smoothing is skipped) and returns
   `evaluate_homography` / `evaluate_homography_clips` metrics.
+  Scores of two detectors on a clip-grouped split, and their limits:
+  `docs/research/football-yolo-clean-split.md`.
 * `compare_with_statsbomb(freeze_frames, statsbomb, period=1)` → merged table
   with the nearest detected player or goalkeeper per StatsBomb object and its
   distance (`euclidean_distance`); the ball, referees, other classes and rows
