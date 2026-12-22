@@ -69,9 +69,9 @@ The 41 images hold 49 balls and 34 goalkeepers; the 15 of `test` among them hold
 - **Eight clips from four or five matches stand behind the largest row, four clips behind each part.** Over the eight clips, the score of one clip runs from 0.28 to 0.58 for YOLO11m and from 0.31 to 0.61 for RF-DETR base. A difference of a few hundredths between two rows means nothing.
 - **On mAP50-95 the two models cannot be ranked.** They differ by at most 0.007 in every row. On mAP50, RF-DETR base is 0.02 to 0.06 ahead in every row, with the same reservations.
 
-Retraining both models on the new `train` would give scores on clips they have not seen. It has not been done. By name, three of the four `test` clips (184 of its 231 images) also come from matches with no clip in the new `train`, so a score on them would say something about unseen matches. It would have these limits:
+Retraining both models on the new `train` would give scores on clips they have not seen. It has not been done. By name, three of the four `test` clips (184 of its 231 images) come from matches with no named clip in the new `train`, so a score on them would say something about unseen matches. It would have these limits:
 
-- there are three such clips, and Lech Poznań plays in all of them;
+- there are three such clips, by name from two matches, and Lech Poznań plays in both;
 - `valid`, which would choose the checkpoint, may share the Kauno Žalgiris match with `test`;
 - the numbered images of `train` may show the same matches.
 
