@@ -708,7 +708,7 @@ examples/             one script per functional area
   The other tracks of those kits become `referee` with `NO_TEAM`. Detector
   `goalkeeper` and `referee` tracks keep their class and team; a role class
   missing from `class_names` keeps the player's `class_id` (logged).
-* `HomographyEstimator(pitch, *, min_prob=0.3, per_class=24, max_age_s=2.0, backoff_max_s=1.28, fit=None, temporal_filter=FilterConfig())`, `reset(frame_rate=None)`
+* `HomographyEstimator(pitch, *, min_prob=0.3, per_class=24, max_age_s=2.0, backoff_max_s=1.28, fit=None, temporal_filter=FilterConfig(), guard_rejected_fits=False)`, `reset(frame_rate=None)`
   (ADR 0005) is causal: `update(points, frame_size)` fits one frame on its
   `LinePoints` and the estimator's state. The points of at least `min_prob`,
   at most `per_class` per marking spread along it, weigh their probability
@@ -742,7 +742,12 @@ examples/             one script per functional area
   a gap of 12 steps reset the filter (every frame since the run of rejects
   began goes to the new segment). A frame without a fit gets the
   prediction for up to 12 steps and never beyond `max_age_s`. A rejected
-  fit is returned as it is until a reset confirms another view. `reset(frame_rate)` (the
+  fit is returned as it is until a reset confirms another view; with
+  `guard_rejected_fits=True` (needs the filter) the prediction is returned
+  instead (`fit.predicted`, labelled by the annotator) when it puts strictly
+  more of the frame's line points within `inlier_px` of their markings than
+  the fit does. The option changes the causal track only, not
+  `smooth_homographies`; ADR 0005 says why it is off. `reset(frame_rate)` (the
   pipeline passes `fps / stride`) sets the step, so strided or 50 fps runs
   are filtered in physical time; 25 fps without stride is one step per
   frame. The causal filter keeps no history (`keep_history=False`), so the

@@ -357,3 +357,37 @@ def test_a_frame_whose_estimator_holds_nothing_ends_the_segment_as_in_the_causal
     causal = [f.homography is not None for f in result.frames]
     final = [f.homography is not None for f in smooth_homographies(result).frames]
     assert causal == final == [True, True, True, True, True, False]
+
+
+def test_the_rejected_fit_guard_changes_the_causal_track_and_not_the_final_one(
+    monkeypatch,
+):
+    from line_points import line_points
+    from tactifoot_vision.pitch import HomographyEstimator, fit, homography
+
+    size = (1920, 1080)
+    camera = fit._camera(target=(30.0, 34.0, 0.0), focal_px=1600)
+    wrong = fit.Fit(_shift(8.0) @ camera, uncertainty_m=0.1, start="lines")
+    solve, empty = homography.solve, sv.Detections.empty()
+    results = []
+    for guard in (False, True):
+        estimator = HomographyEstimator(guard_rejected_fits=guard)
+        frames = []
+        for i in range(15):
+            monkeypatch.setattr(
+                homography, "solve", (lambda *a, **k: wrong) if i == 10 else solve
+            )
+            matrix = estimator.update(line_points(camera, size), size)
+            frames.append(FrameResult(i, i / 25.0, empty, empty, ball_candidates=empty,
+                                      homography=matrix, homography_fit=estimator.fit))  # fmt: skip
+        results.append(PipelineResult(frames, 25.0, size, [], estimator.pitch))
+    off, on = results
+    changed = [
+        not np.array_equal(a.homography, b.homography)
+        for a, b in zip(off.frames, on.frames, strict=True)
+    ]
+    assert changed == [i == 10 for i in range(15)]
+    for a, b in zip(
+        smooth_homographies(off).frames, smooth_homographies(on).frames, strict=True
+    ):
+        np.testing.assert_array_equal(a.homography, b.homography)

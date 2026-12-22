@@ -375,6 +375,64 @@ def test_a_cut_the_old_view_does_not_explain_switches_at_once():
         assert _error_m(estimator.update(line_points(other, SIZE), SIZE), other) < 0.05
 
 
+def _guarded_after_a_steady_view():
+    """An estimator with the rejected-fit guard on, ten frames into a steady view of ``TRUTH``."""
+    estimator = HomographyEstimator(guard_rejected_fits=True)
+    for _ in range(10):
+        estimator.update(line_points(TRUTH, SIZE), SIZE)
+        assert not estimator.fit.predicted
+    return estimator
+
+
+def _solve_returns(monkeypatch, matrix):
+    """Every frame's fit is ``matrix`` until the patch is undone."""
+    from tactifoot_vision.pitch import homography as module
+
+    wrong = fit.Fit(matrix, uncertainty_m=0.1, inlier_share=1.0, start="lines")
+    monkeypatch.setattr(module, "solve", lambda *a, **k: wrong)
+
+
+def test_the_guard_does_not_return_a_wrong_single_fit_in_a_steady_view(monkeypatch):
+    """The rejected fit, 8 m off, explains the frame's points worse than the prediction: the prediction goes out."""
+    estimator = _guarded_after_a_steady_view()
+    with monkeypatch.context() as patch:
+        _solve_returns(patch, _shifted(TRUTH, 8.0))
+        emitted = estimator.update(line_points(TRUTH, SIZE), SIZE)
+    assert _error_m(emitted) < 0.05
+    assert estimator.fit.fresh and estimator.fit.predicted
+    assert _error_m(estimator.fit.matrix, _shifted(TRUTH, 8.0)) < 1e-6  # the fit, kept
+    assert _error_m(estimator.update(line_points(TRUTH, SIZE), SIZE)) < 0.05
+    assert not estimator.fit.predicted
+
+
+def test_the_guard_returns_the_new_view_on_the_first_frame_of_a_cut():
+    """The old view still explains the lines parallel to the 8 m shift, the new fit explains all of them."""
+    from tactifoot_vision.pitch.markings import GEOMETRY, INDEX
+
+    straight = [m for m in PitchMarking if GEOMETRY[INDEX[m]].kind == "line"]
+    moved = _shifted(TRUTH, 8.0)
+    estimator = _guarded_after_a_steady_view()
+    first = estimator.update(line_points(moved, SIZE, names=straight), SIZE)
+    assert estimator._filter.rejected and not estimator.fit.predicted
+    assert _error_m(first, moved) < 0.05
+
+
+def test_the_guard_returns_the_fit_on_a_tie(monkeypatch):
+    """Points on the touchline only: a fit moved along it explains them as well as the prediction does."""
+    points = line_points(TRUTH, SIZE, names=[PitchMarking.SIDE_LINE_TOP])
+    assert len(points)
+    estimator = _guarded_after_a_steady_view()
+    _solve_returns(monkeypatch, _shifted(TRUTH, 8.0))
+    emitted = estimator.update(points, SIZE)
+    assert estimator._filter.rejected and not estimator.fit.predicted
+    assert _error_m(emitted, _shifted(TRUTH, 8.0)) < 1e-6
+
+
+def test_the_guard_needs_a_temporal_filter():
+    with pytest.raises(ValueError, match="temporal_filter"):
+        HomographyEstimator(temporal_filter=None, guard_rejected_fits=True)
+
+
 def test_a_returned_matrix_does_not_change_with_later_frames():
     """Causality: what the estimator returned for a frame stays as it was whatever frames follow (no shared, mutated state)."""
     other = fit._camera(target=(70.0, 30.0, 0.0), focal_px=2600)

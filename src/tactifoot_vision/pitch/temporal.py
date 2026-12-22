@@ -119,6 +119,7 @@ class HomographyFilter:
         self.x: np.ndarray | None = None
         self.p: np.ndarray | None = None
         self.rejects = 0
+        self.rejected = False  # the last step rejected its fit without a reset
         self.gap = 0.0
         self._reject_start = 0  # index into records of the run of rejects' first frame
         # per frame: (x_pred, p_pred, x_post, p_post, restart, F into this frame), or None outside a segment
@@ -179,13 +180,14 @@ class HomographyFilter:
         self.rejects, self.gap = 0, 0.0
 
     def step(self, matrix: np.ndarray | None, dt: float = 1.0) -> np.ndarray | None:
-        """This frame's matrix: the filtered state; the fit itself when it is rejected; ``None`` without a state.
+        """This frame's matrix: the filtered state; the fit itself when it is rejected (``rejected`` then set); ``None`` without a state.
 
         ``dt``: steps (``1 / rate_hz`` seconds) since the previous call.
         """
         if not dt > 0:
             raise ValueError(f"dt must be > 0, got {dt}")
         c = self.config
+        self.rejected = False
         z = self.measure(matrix)
         if self.x is None:
             if z is None:
@@ -220,8 +222,10 @@ class HomographyFilter:
                 self._reset(z)
                 return self.matrix(self.x)
             self.x, self.p = x_pred, p_pred
+            self.rejected = True
             self._record((x_pred, p_pred, self.x.copy(), self.p.copy(), False, F))
             # until a reset confirms another view, the frame keeps its own fit
+            # (HomographyEstimator's guard_rejected_fits may return the prediction instead)
             return np.asarray(matrix, float) / np.linalg.norm(matrix)
         gain = p_pred @ self.H.T @ np.linalg.inv(s)
         self.x = x_pred + gain @ innovation

@@ -76,7 +76,13 @@ the keypoint estimator.
   causal track jitters there, by how much depends on the training run: over
   five training seeds of the declared recipe, the worst SoccerNet GSR valid
   clip's causal jitter ranges from 0.26 m to 27.6 m. The `final` track
-  repairs it (0.032 to 0.044 m); use it where jitter matters.
+  repairs it (0.032 to 0.044 m); use it where jitter matters. If you need
+  the causal track, `HomographyEstimator(guard_rejected_fits=True)` (run file:
+  `homography: {guard_rejected_fits: true}`) returns the filter's prediction
+  instead of a rejected fit when the prediction explains more of the frame's
+  line points. On that valid set it cut the worst clip from 27.6 to 0.48 m,
+  but it is off by default: it failed its own acceptance rule on TS-WorldCup
+  and has no held-out numbers (docs/adr/0005).
 - **Fewer single images get a matrix.** On SoccerNet's Camera Calibration
   test images, 77.1 % get one, against 83.9 % for the keypoint estimator. A
   fit that the visible lines leave undetermined is refused rather than

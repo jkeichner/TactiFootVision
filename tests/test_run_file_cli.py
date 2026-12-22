@@ -184,6 +184,19 @@ def test_the_run_file_tunes_the_homography_fit(tmp_path):
         HomographyEstimator(fit={"bogus": 1})
 
 
+def test_the_rejected_fit_guard_reaches_the_run_file_and_set(tmp_path):
+    sections = {"detector": DETECTOR, "homography": {"guard_rejected_fits": True}}
+    assert _load(tmp_path, sections).build_pipeline().homography.guard_rejected_fits
+    default = {"detector": DETECTOR}
+    assert not _load(tmp_path, default).build_pipeline().homography.guard_rejected_fits
+    overridden = ["homography.guard_rejected_fits=true"]
+    assert (
+        _load(tmp_path, default, overridden)
+        .build_pipeline()
+        .homography.guard_rejected_fits
+    )
+
+
 def test_null_sections_turn_components_off(tmp_path):
     pipeline = _load(
         tmp_path, {"detector": DETECTOR, "lines": None, "tracker": None}
