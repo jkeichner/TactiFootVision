@@ -235,6 +235,7 @@ def test_sam2_warns_of_failures_but_not_of_its_missing_extension(tmp_path, monke
         for message in (
             "cannot import name '_C' from 'sam2' (/x/sam2/__init__.py)" + skipping,
             "/x/sam2/_C.so: undefined symbol: _ZN3c10" + skipping,
+            "libcudart.so.12: cannot open shared object file: No such file" + skipping,
             "Falling back to the Python connected-components implementation because",
             failure,
         ):
@@ -287,7 +288,8 @@ def test_sam2_real_checkpoint_tracks_boxes():
         for _, frame in reader.frames(start=1, end=6):
             tracked = tracker.update(_detections(boxes, ["player", "player"]), frame)
     # neither the missing extension nor a failed post-processing step
-    assert not [w for w in caught if "sam2" in w.filename]
+    repo = SAM2_REPO.resolve()
+    assert not [w for w in caught if Path(w.filename).is_relative_to(repo)]
     assert len(tracked) >= 1
     assert tracked.mask is not None and tracked.mask.any(axis=(1, 2)).all()
 

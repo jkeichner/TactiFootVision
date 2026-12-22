@@ -38,6 +38,7 @@ _CANDIDATE_MOMENTUM = 0.4
 _NO_EXTENSION = (
     r"cannot import name '_C' from 'sam2'"
     r"|.*_C\.so: undefined symbol"
+    r"|libcudart\.so\S*: cannot open shared object file"
     r"|Falling back to the Python connected-components"
 )
 

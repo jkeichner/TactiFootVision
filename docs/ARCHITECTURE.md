@@ -558,7 +558,8 @@ examples/             one script per functional area
   camera predictor with detector-driven re-seeding of new objects). Detections
   overlapping a tracked box never become new tracks; a track whose mask is
   empty on a re-seed frame loses its id.
-  On CUDA, SAM2 runs in bf16 where the GPU has it natively and in fp16 elsewhere.
+  On CUDA, SAM2 runs under bf16 autocast where the GPU has bf16 natively and under
+  fp16 autocast elsewhere (SAM2 itself always stores its mask memory in bf16).
   Set it up with the `sam2` extra, a clone of
   [segment-anything-2-real-time](https://github.com/Gy920/segment-anything-2-real-time)
   and a checkpoint in the clone's `checkpoints/`. Do not build the clone's

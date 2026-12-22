@@ -61,9 +61,9 @@ def resolve_device(device: str | None = None) -> str:
 
 
 def autocast_dtype(device: str) -> "torch.dtype | None":
-    """The mixed-precision dtype to run ``device`` in: ``None`` on the CPU (float32), bfloat16 on a
+    """The mixed-precision dtype to run ``device`` in: ``None`` without CUDA (float32), bfloat16 on a
     CUDA GPU with native bf16 (compute capability 8 or more), else float16 (a T4 emulates bf16, ~3.4x slower)."""
-    if device == "cpu":
+    if not device.startswith("cuda"):
         return None
     import torch
 
