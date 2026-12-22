@@ -5,12 +5,12 @@ import re
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from itertools import combinations
-from pathlib import Path
+from pathlib import PurePosixPath
 from typing import TYPE_CHECKING
 
 import pandas as pd
 
-from tactifoot_vision.enums import Split
+from tactifoot_vision.enums import SPLIT_ALIASES, Split
 
 if TYPE_CHECKING:
     from tactifoot_vision.data.dataset import Sample
@@ -19,22 +19,26 @@ logger = logging.getLogger(__name__)
 
 _ROBOFLOW_COPY = re.compile(r"\.rf\.[^.]+$")
 _ROBOFLOW_SUFFIX = re.compile(r"_(?:jpe?g|png|bmp|webp)$", re.IGNORECASE)
-_SPLIT_FOLDERS = {"train", "valid", "val", "test"}
+_SPLIT_FOLDERS = {*Split, *SPLIT_ALIASES}
 
 
 def source_frame(sample: "Sample") -> str:
-    """The video frame or photo ``sample`` comes from, the same for its augmented copies.
+    """The video frame or photo ``sample`` comes from, the same for its Roboflow copies.
 
     For a Roboflow export this is the file name before ``.rf.<hash>``. Any
     other image is known by its path (symlinks resolved) without the split
     folder and the suffix, so ``valid/images/7.jpg`` and ``test/images/7.jpg``
-    are one frame while image 7 of two clip folders is two.
+    are one frame while image 7 of two clip folders is two. Images numbered
+    anew in every split therefore look shared, and the ``_aug<k>`` copies of
+    :func:`~tactifoot_vision.augment.augment_dataset` look like frames of
+    their own: resplit before augmenting.
     """
     stem = sample.image_path.stem
     if _ROBOFLOW_COPY.search(stem):
         return _ROBOFLOW_COPY.sub("", stem)
-    path = sample.image_path.resolve().with_suffix("")
-    return str(Path(*(part for part in path.parts if part not in _SPLIT_FOLDERS)))
+    folder = PurePosixPath(sample.image_path.resolve().parent.as_posix())
+    kept = (part for part in folder.parts if part not in _SPLIT_FOLDERS)
+    return str(PurePosixPath(*kept) / stem)
 
 
 def source_clip(sample: "Sample") -> str:
@@ -95,8 +99,8 @@ def warn_leaked_test(splits: Mapping[str, list["Sample"]]) -> None:
     for (first, second), frames in _shared(splits, source_frame).items():
         if second == Split.TEST and frames:
             logger.warning(
-                "The test split shares %d source frames with %s (e.g. %s), so it is "
-                "not an independent test; see Dataset.split_leakage() and "
+                "By file name, the test split shares %d source frame(s) with %s "
+                "(e.g. %s), so it is not an independent test; see Dataset.split_leakage() and "
                 "Dataset.resplit(group_by=source_clip)",
                 len(frames),
                 first,

@@ -76,6 +76,7 @@ src/tactifoot_vision/
   run_files/          the shipped presets (default.yaml, rfdetr_sam2.yaml)
   cli.py              `tactifoot` command (init / run / train / evaluate / info)
   data/               annotations.py (Task, Annotations), dataset.py (Sample, Dataset),
+                      split_leakage.py (SplitLeakage, source_frame, source_clip),
                       yolo.py, coco.py (format IO), labelled_clip.py (LabelledClip,
                       load_labelled_clip), soccernet.py, synthetic.py
                       (synthetic_pitch_clip, broadcast_homographies), video.py,
@@ -237,11 +238,13 @@ examples/             one script per functional area
   fraction stays empty. `subset` takes integer counts (NumPy integers too) or
   fractions in `[0, 1]`.
 * `Dataset.resplit(..., group_by=key)` keeps all images with the same key in
-  one split; the fractions still count images and hold within one group's size.
+  one split; the fractions still count images and hold within the largest group's size
+  (with few groups a split can stay empty).
   Two keys are ready made: `source_frame` (a frame and its Roboflow
   `.rf.<hash>` copies) and `source_clip` (the frame's name without its number).
   They read file names, so a clip whose images are named otherwise needs its
-  own key function.
+  own key function, images numbered anew in every split look shared, and
+  `augment_dataset` copies are not recognised (resplit before augmenting).
 * `Dataset.split_leakage()` → `SplitLeakage`: `frames` and `clips` map each
   split pair to the shared ones, `summary()` counts them with an example.
   Loading or resplitting a dataset whose test split shares source frames with

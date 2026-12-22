@@ -311,7 +311,8 @@ class Dataset:
         ``group_by=source_frame`` only the augmented copies of a frame. The
         fractions still count images. Groups are placed largest first, each in
         the split that lacks most images, which leaves every split within one
-        group's size of its fraction; ``seed`` orders the groups of equal size.
+        largest group's size of its fraction (with few groups a split can stay
+        empty); ``seed`` orders the groups of equal size.
 
         A test split that shares source frames with another split is logged as
         a warning.
@@ -639,7 +640,8 @@ def _split_groups(
     groups = list(by_key.values())
     random.Random(seed).shuffle(groups)
     groups.sort(key=len, reverse=True)
-    lacking = {name: len(samples) * f for name, f in fractions.items() if f > 0}
+    share = len(samples) / sum(fractions.values())  # they sum to 1 only roughly
+    lacking = {name: share * f for name, f in fractions.items() if f > 0}
     splits: dict[str, list[Sample]] = {name: [] for name in lacking}
     for group in groups:
         name = max(lacking, key=lacking.__getitem__)

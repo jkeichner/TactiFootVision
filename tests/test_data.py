@@ -656,6 +656,8 @@ def _clip_dataset(clips):
         ("/d/valid/images/jsladjf310.jpg", "/d/images/jsladjf310", "/d/images/jsladjf"),
         # an image sequence: the folder is the clip
         ("/sn/test/SNMOT-1/img1/000007.jpg", "/sn/SNMOT-1/img1/000007", "/sn/SNMOT-1/img1/#"),
+        ("/d/validation/images/7.jpg", "/d/images/7", "/d/images/#"),
+        ("/d/train/images/test.jpg", "/d/images/test", "/d/images/test"),
         ("/d/train/images/crowd.jpg", "/d/images/crowd", "/d/images/crowd"),
     ],
 )  # fmt: skip
@@ -670,7 +672,13 @@ def test_source_keys_read_dataset_file_names(path, frame, clip):
     "fractions", [(0.8, 0.2, 0.0), (0.6, 0.2, 0.2), (0.5, 0.0, 0.5), (0.0, 0.0, 1.0)]
 )
 def test_grouped_resplit_keeps_clips_whole(fractions, seed):
-    clips = {"a": 40, "b": 25, "c": 9, "d": 9, "e": 9, "f": 5, "g": 2, "h": 1}
+    clips = dict(
+        zip(
+            "abcdefghijklmnop",
+            [8, 8, 7, 7, 6, 6, 5, 5, 4, 4, 3, 3, 2, 2, 1, 1],
+            strict=True,
+        )
+    )
     ds = _clip_dataset(clips)
     split = ds.resplit(*fractions, seed=seed, group_by=source_clip)
     assert sorted(s.image_path for s in split) == sorted(s.image_path for s in ds)
@@ -746,7 +754,7 @@ def test_loading_a_test_split_that_copies_valid_warns(tmp_path, caplog, layout, 
             }
             (path.parent / "_annotations.coco.json").write_text(json.dumps(coco))
     ds = load_dataset(root)
-    assert "test split shares 1 source frames with valid" in caplog.text
+    assert "test split shares 1 source frame(s) with valid" in caplog.text
     assert "with train" not in caplog.text
     caplog.clear()
     ds.with_split("test", []).resplit(0.5, 0.5)
@@ -761,7 +769,7 @@ def test_yolo_test_entry_naming_the_valid_folder_warns(tmp_path, caplog):
 def test_resplit_warns_when_copies_of_a_frame_reach_the_test_split(caplog):
     ds = _clip_dataset({"a": 20})
     ds.resplit(0.5, 0.0, 0.5)
-    assert "The test split shares" in caplog.text
+    assert "the test split shares" in caplog.text
     caplog.clear()
     ds.resplit(0.5, 0.0, 0.5, group_by=source_frame)
     assert not caplog.text
@@ -774,5 +782,24 @@ def test_exported_clip_frames_with_equal_names_are_not_leakage(tmp_path, caplog)
     )
     ds = Dataset(Task.DETECT, ["ball"], {"train": train, "test": test})
     again = load_dataset(ds.to_yolo(tmp_path / "out"))  # symlinks to the clips
-    assert not any(again.split_leakage().clips.values())
+    leakage = again.split_leakage()
+    assert leakage.frames == leakage.clips == {("train", "test"): []}
+    assert leakage.summary()[["shared_frames", "shared_clips"]].to_numpy().sum() == 0
     assert not caplog.text
+
+
+def test_empty_yolo_splits_do_not_repeat_each_other(tmp_path, caplog):
+    data_yaml = _write_yolo(tmp_path)
+    for split in ("valid", "test"):
+        (tmp_path / "none" / split).mkdir(parents=True)
+    config = yaml.safe_load(data_yaml.read_text())
+    config |= {"val": "none/valid", "test": "none/test"}
+    data_yaml.write_text(yaml.safe_dump(config))
+    assert load_dataset(data_yaml).split_names == ["train"]
+    assert not caplog.text
+
+
+def test_grouped_resplit_normalises_rounded_fractions():
+    ds = _clip_dataset(dict.fromkeys(map(str, range(3000)), 1))
+    split = ds.resplit(0.333333, 0.333333, 0.333333, group_by=source_clip)
+    assert [len(split[s]) for s in ("train", "valid", "test")] == [2000] * 3
