@@ -3,11 +3,13 @@
 import json
 import logging
 from collections.abc import Sequence
+from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 import numpy as np
 import pandas as pd
 
+from tactifoot_vision.data.statsbomb import load_statsbomb
 from tactifoot_vision.enums import Role
 
 if TYPE_CHECKING:
@@ -129,6 +131,72 @@ def compare_with_statsbomb(
         result["euclidean_distance"].mean() if matched_count else np.nan,
     )
     return result.reset_index(drop=True)
+
+
+def save_statsbomb_comparison(
+    run: str | Path,
+    statsbomb: str | Path,
+    out_dir: str | Path,
+    *,
+    period: int = 1,
+) -> pd.DataFrame:
+    """Compare a run folder with StatsBomb 360 data and save the table and its histogram.
+
+    Writes ``statsbomb_comparison.csv`` (the :func:`compare_with_statsbomb`
+    table) and ``statsbomb_distances.png``
+    (:func:`tactifoot_vision.viz.plot_distance_histogram`) to ``out_dir``,
+    created if missing. Nothing is written when the two sides have nothing to
+    compare: no StatsBomb location or no freeze frame in ``period``, or no
+    second they share (``ValueError``).
+
+    Args:
+        run: run folder, or its ``freeze_frames.csv``. The run must use
+            StatsBomb units (``pitch: {length: 120, width: 80}`` in the run
+            file) and be exported with the same ``period``.
+        statsbomb: folder or CSV read by
+            :func:`tactifoot_vision.data.load_statsbomb`.
+        out_dir: folder for the two files.
+        period: match period to compare.
+
+    Returns:
+        The saved table.
+    """
+    run, out_dir = Path(run), Path(out_dir)
+    freeze_frames_csv = run / "freeze_frames.csv" if run.is_dir() else run
+    freeze_frames = pd.read_csv(freeze_frames_csv)
+    reference = load_statsbomb(statsbomb)
+    table = compare_with_statsbomb(freeze_frames, reference, period=period)
+    if table.empty:
+        raise ValueError(
+            f"{statsbomb} has no object with a location in period {period} "
+            f"({_periods(reference)})"
+        )
+    detected = _prepare(freeze_frames, "location", period)
+    if detected.empty:
+        raise ValueError(
+            f"{freeze_frames_csv} has no rows in period {period} "
+            f"({_periods(freeze_frames)})"
+        )
+    if table[_TIME].merge(detected[_TIME]).empty:
+        raise ValueError(
+            f"{freeze_frames_csv} and {statsbomb} share no second of period {period}; "
+            "check the period_start of the run"
+        )
+
+    from tactifoot_vision.viz import plot_distance_histogram  # imports this package
+
+    out_dir.mkdir(parents=True, exist_ok=True)
+    table.to_csv(out_dir / "statsbomb_comparison.csv", index=False)
+    figure = plot_distance_histogram(table["euclidean_distance"])
+    figure.savefig(out_dir / "statsbomb_distances.png", dpi=150)
+    return table
+
+
+def _periods(table: pd.DataFrame) -> str:
+    periods = pd.to_numeric(table["period"], errors="coerce").dropna().unique()
+    return (
+        f"periods in the data: {', '.join(f'{p:g}' for p in sorted(periods)) or 'none'}"
+    )
 
 
 def _closest_frame(frames: pd.DataFrame, event_time: float) -> pd.DataFrame:

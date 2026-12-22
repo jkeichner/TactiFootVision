@@ -40,10 +40,10 @@ reaches both modes without editing `cli.py` or `run_file.py`.
 | Data augmentation | `tv.augment` | `Compose`, `OneOf`, geometric and photometric transforms, `augment_dataset` |
 | Model training | `tv.models` (+ `tv.train`) | `load_model`, `train`, `Model.train`, `TrainConfig`, `TrainResult` |
 | Model inference | `tv.models`, `tv.tracking`, `tv.teams`, `tv.pitch`, `tv.pipeline` | `Model.predict`, `create_tracker`, `TeamClassifier`, `HomographyEstimator`, `Pipeline.run` → `PipelineResult` |
-| Evaluation | `tv.evaluation` (+ `Model.evaluate`) | `evaluate`, `evaluate_detector`, `evaluate_lines`, `evaluate_tracking`, `evaluate_tracking_clips` → `TrackingMetrics`, `evaluate_homography` / `evaluate_homography_clips` → `HomographyMetrics`, `evaluate_teams` / `evaluate_teams_clips` → `TeamMetrics`, `compare_with_statsbomb`, `evaluate_probabilities`, `compare_probabilities` |
+| Evaluation | `tv.evaluation` (+ `Model.evaluate`) | `evaluate`, `evaluate_detector`, `evaluate_lines`, `evaluate_tracking`, `evaluate_tracking_clips` → `TrackingMetrics`, `evaluate_homography` / `evaluate_homography_clips` → `HomographyMetrics`, `evaluate_teams` / `evaluate_teams_clips` → `TeamMetrics`, `compare_with_statsbomb`, `save_statsbomb_comparison`, `evaluate_probabilities`, `compare_probabilities` |
 | Match analysis | `tv.analysis` | `attack_direction`, `ball_carriers`, `possession`, `passes`, `pass_counts`, `carrier_table`, `velocities`, `space_control` → `SpaceControl`, `shot_geometry` |
 | Results visualisation | `tv.viz` | `FrameAnnotator`, `PitchRadar`, `warp_to_pitch`, `pitch_to_birds_eye`, `render_video`, `draw_annotations`, `show`, plotting helpers |
-| CLI mode | `tv.run_file`, `tactifoot` | `run_file.load` → `RunFile` (`sections`, `run`, `build_pipeline`, `render_video`); `tactifoot run/train/evaluate/info` |
+| CLI mode | `tv.run_file`, `tactifoot` | `run_file.load` → `RunFile` (`sections`, `run`, `build_pipeline`, `render_video`); `tactifoot init/run/train/evaluate/compare-statsbomb/info` |
 
 Swappable component families sit behind one abstract base class and a
 name registry (`tactifoot_vision/registry.py`):
@@ -74,7 +74,8 @@ src/tactifoot_vision/
   utils.py            setup_logging, resolve_device, require_extra, ensure_dir, cache_dir, next_run_dir
   run_file.py         run files: load (+ overrides, key checks), RunFile.run / build_pipeline / render_video; presets / preset
   run_files/          the shipped presets (default.yaml, rfdetr_sam2.yaml)
-  cli.py              `tactifoot` command (init / run / train / evaluate / info)
+  cli.py              `tactifoot` command (init / run / train / evaluate /
+                      compare-statsbomb / info)
   data/               annotations.py (Task, Annotations), dataset.py (Sample, Dataset),
                       yolo.py, coco.py (format IO), labelled_clip.py (LabelledClip,
                       load_labelled_clip), soccernet.py, synthetic.py
@@ -440,6 +441,11 @@ examples/             one script per functional area
   pipeline with `SoccerPitch(120, 80)` so both sides use StatsBomb units. A
   `PipelineResult` is accepted too and goes through `to_freeze_frames(period)`,
   like the exported CSV, so both routes agree.
+* `save_statsbomb_comparison(run, statsbomb, out_dir, *, period=1)` → the same
+  table for a run folder (or its `freeze_frames.csv`) and a `load_statsbomb`
+  path, saved as `statsbomb_comparison.csv` with the distance histogram
+  `statsbomb_distances.png`. A period missing from either side, or no second in
+  common, is a `ValueError` and nothing is written.
 * `evaluate` refuses options its evaluator does not take.
 * `evaluate_tracking(result, clip, iou_threshold=0.5, hota=True)` → `TrackingMetrics`:
   HOTA (with DetA and AssA), IDF1, MOTA, ID switches, false positives and false negatives of a
@@ -1048,6 +1054,7 @@ tactifoot [--log-level LEVEL] run RUN_FILE --video V --output-dir D
 tactifoot train MODEL --data D [--weights W] [--epochs N --batch-size N ... (one flag per TrainConfig field)]
           [--set KEY=VALUE ...]
 tactifoot evaluate MODEL --weights W --data D [--split S] [--set KEY=VALUE ...]
+tactifoot compare-statsbomb RUN --statsbomb S --output-dir D [--period N]
 tactifoot info
 ```
 
@@ -1060,3 +1067,6 @@ tactifoot info
 * `evaluate`: `--set model.KEY=VALUE` goes to `load_model` (`model.device=cuda:1`,
   `model.imgsz=1280`, RF-DETR `model.resolution=...`), `--split` and the other
   `--set` keys to `model.evaluate`; setting `split` by flag and `--set` is an error.
+* `compare-statsbomb`: `tv.evaluation.save_statsbomb_comparison(run, statsbomb,
+  output_dir, **options)`, then one line with the matched objects and the median
+  distance.
