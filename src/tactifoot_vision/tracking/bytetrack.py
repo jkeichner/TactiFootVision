@@ -18,8 +18,10 @@ class ByteTrackTracker(Tracker):
     It runs ``trackers.BoTSORTTracker`` without camera motion and appearance,
     which leaves ByteTrack as ``sv.ByteTrack`` had it: IoU fused with the
     detection score, then a round on IoU alone in which weak detections keep
-    the tracks of the last frame. ``trackers.ByteTrackTracker`` never fuses the
-    score and lets weak detections revive lost tracks, so its tracks differ.
+    the tracks of the last frame. Single ids can still differ from
+    ``sv.ByteTrack``'s; HOTA and IDF1 on SoccerNet's 49 test clips do not.
+    ``trackers.ByteTrackTracker`` never fuses the score and lets weak
+    detections revive lost tracks, so its tracks differ more.
 
     Args:
         track_activation_threshold: detections above this confidence are matched
