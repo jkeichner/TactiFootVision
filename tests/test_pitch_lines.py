@@ -405,14 +405,14 @@ model = tv.load_model("lines", width=64, pretrained=False, device="cpu")
 model.train(ds, epochs=1, batch_size=2, imgsz=64, workers=1, device="cpu", output_dir={str(tmp_path / "runs")!r})
 print("trained")
 """
-    # In a session of its own, so a hang takes the loader workers down as well.
+    # In a session of its own, so a hang (or Ctrl-C) takes the loader workers down as well.
     process = subprocess.Popen(
         [sys.executable, "-c", script], stdout=subprocess.PIPE, stderr=subprocess.PIPE,
         text=True, start_new_session=True,
     )  # fmt: skip
     try:
         out, err = process.communicate(timeout=120)
-    except subprocess.TimeoutExpired:
+    except BaseException:
         os.killpg(process.pid, signal.SIGKILL)
         process.communicate()
         raise

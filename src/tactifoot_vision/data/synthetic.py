@@ -399,7 +399,7 @@ def _noise_field(
     width, height = frame_size
     shape = (height + _NOISE_MARGIN, width + _NOISE_MARGIN, 3)
     field = rng.standard_normal(shape, dtype=np.float32) * noise
-    return np.round(field).astype(np.int16)
+    return np.round(field.clip(-255, 255)).astype(np.int16)
 
 
 def _draw_occluder(image: np.ndarray, rng: np.random.Generator) -> None:
