@@ -81,6 +81,7 @@ dev = [
     "hatchling>=1.24.0",
     "hatch-vcs>=0.4.0",
     "ipykernel>=6.29.5,<7.0.0",
+    "ipywidgets>=8",  # without it tqdm prints a warning into the built notebooks
     "nbclient>=0.10.0",
     "nbformat>=5.10.0",
     "pytest>=8.3.0",
