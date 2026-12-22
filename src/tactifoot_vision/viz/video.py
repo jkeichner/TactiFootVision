@@ -234,7 +234,7 @@ def render_video(
             drawn = drawing.submit(draw, index, frame)
             encoded = encoding.submit(lambda drawn=drawn: writer.write(drawn.result()))
             in_flight.append((index, encoded))
-            if len(in_flight) >= 2 * workers + 2:  # bounds the frames in memory
+            if len(in_flight) >= 2 * workers + 2:  # bounds the memory
                 finish_oldest()
         while in_flight:
             finish_oldest()
@@ -288,8 +288,8 @@ def check_render_options(**options: Any) -> None:
     if fps is not None and fps <= 0:
         raise ValueError(f"fps must be > 0, got {fps}")
     workers = options.get("workers")
-    if workers is not None and workers < 1:
-        raise ValueError(f"workers must be >= 1, got {workers}")
+    if workers is not None and not (isinstance(workers, int) and workers >= 1):
+        raise ValueError(f"workers must be a whole number >= 1, got {workers!r}")
     if options.get("birds_eye") and options.get("radar") is False:
         raise ValueError(
             "birds_eye=True draws the radar on the warped frame; "

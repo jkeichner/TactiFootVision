@@ -2073,29 +2073,54 @@ class _UnevenAnnotator(viz.FrameAnnotator):
         return super().annotate(frame, frame_result, **kwargs)
 
 
+class _UnevenRadar(viz.PitchRadar):
+    """Every other frame takes longer, as with :class:`_UnevenAnnotator`."""
+
+    def draw(self, frame_result=None, *args, **kwargs):
+        time.sleep(0.03 if frame_result.index % 4 == 0 else 0)
+        return super().draw(frame_result, *args, **kwargs)
+
+
 @pytest.mark.parametrize("workers", [1, 3, None])
 @pytest.mark.parametrize("birds_eye", [False, True], ids=["overlay", "birds_eye"])
 def test_render_video_encodes_the_serially_drawn_frames_in_order(
     result: PipelineResult, video: Path, tmp_path: Path, recorder, workers, birds_eye
 ) -> None:
-    annotator = _UnevenAnnotator(trail_seconds=0.4, style="video_game")
-    radar = viz.PitchRadar(trail_seconds=0.4, draw_visible_area=True)
+    for frame_result in result:
+        _with_masks(frame_result)
+    annotator = _UnevenAnnotator(trail_seconds=0.4, style="video_game", draw_masks=True)
+    radar = _UnevenRadar(
+        trail_seconds=0.4, draw_visible_area=True, velocity_seconds=1.0
+    )
+    carriers = [1, None, 2, 3, 4]
+    velocities = tv_analysis.velocities(result)
     viz.render_video(
         result, video, tmp_path / "a.mp4", annotator=annotator, radar=radar,
-        birds_eye=birds_eye, workers=workers, progress=False,
+        birds_eye=birds_eye, ball_carriers=carriers, workers=workers, progress=False,
     )  # fmt: skip
     decoded = _read_all(video)[0]
     assert len(recorder.images) == len(result.frames)
-    for image, frame_result in zip(recorder.images, result, strict=True):
+    for image, frame_result, carrier, velocity in zip(
+        recorder.images, result, carriers, velocities, strict=True
+    ):
         frame = decoded[frame_result.index]
         history = result.window(frame_result.index, 0.4)
         if birds_eye:
-            expected = radar.draw(frame_result, frame=frame, history=history)
+            expected = radar.draw(
+                frame_result, frame=frame, history=history, velocities=velocity
+            )
             image = image[: expected.shape[0], : expected.shape[1]]  # even padding
         else:
             expected = viz.overlay(
-                annotator.annotate(frame, frame_result, history=history),
-                radar.draw(frame_result, history=history, frame_size=(W, H)),
+                annotator.annotate(
+                    frame, frame_result, history=history, ball_carrier=carrier
+                ),
+                radar.draw(
+                    frame_result,
+                    history=history,
+                    frame_size=(W, H),
+                    velocities=velocity,
+                ),
             )
         np.testing.assert_array_equal(image, expected)
 
@@ -2142,12 +2167,18 @@ def test_render_video_holds_few_frames_when_the_encoder_is_slow(
     assert max(ahead) <= 2 * workers + 2
 
 
-def test_render_video_checks_workers_and_leaves_cpus_free(
+@pytest.mark.parametrize("workers", [0, 1.5, float("nan")])
+def test_render_video_rejects_workers(
+    result: PipelineResult, video: Path, tmp_path: Path, workers
+) -> None:
+    with pytest.raises(ValueError, match="workers must be a whole number >= 1"):
+        viz.render_video(result, video, tmp_path / "a.mp4", workers=workers)
+    assert not (tmp_path / "a.mp4").exists()
+
+
+def test_render_video_leaves_cpus_free(
     result: PipelineResult, video: Path, tmp_path: Path, monkeypatch
 ) -> None:
-    with pytest.raises(ValueError, match="workers must be >= 1"):
-        viz.render_video(result, video, tmp_path / "a.mp4", workers=0)
-    assert not (tmp_path / "a.mp4").exists()
     pools = []
 
     class Pool(ThreadPoolExecutor):

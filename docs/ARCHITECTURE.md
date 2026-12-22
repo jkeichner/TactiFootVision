@@ -958,10 +958,10 @@ writes their tables).
   birds_eye=False, ball_carriers=None, workers=None)` → output path; `source=None` uses `result.video_path`.
   The calling thread decodes, `workers` threads draw (default half the CPUs,
   at most 4) and one thread encodes in frame order, with at most
-  `2 * workers + 2` frames in memory, so the video does not depend on
-  `workers`. The threads share the annotator and the radar and call them in no
-  fixed order, which ADR 0003 allows; a subclass that keeps state needs
-  `workers=1`.
+  `2 * workers + 2` frames in flight, so memory does not grow with the video.
+  The video does not depend on `workers`. The threads share the annotator and
+  the radar and call them in no fixed order, which ADR 0003 allows; a subclass
+  that keeps state needs `workers=1`.
   The annotator and the radar get `history=result.window(index, seconds)` for
   the longest `trail_seconds` among them, `None` without a trail; the overlay
   radar gets `frame_size=result.frame_size`. A radar with `velocity_seconds`
