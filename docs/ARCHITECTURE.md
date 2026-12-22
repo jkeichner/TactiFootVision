@@ -40,8 +40,8 @@ reaches both modes without editing `cli.py` or `run_file.py`.
 | Data augmentation | `tv.augment` | `Compose`, `OneOf`, geometric and photometric transforms, `augment_dataset` |
 | Model training | `tv.models` (+ `tv.train`) | `load_model`, `train`, `Model.train`, `TrainConfig`, `TrainResult` |
 | Model inference | `tv.models`, `tv.tracking`, `tv.teams`, `tv.pitch`, `tv.pipeline` | `Model.predict`, `create_tracker`, `TeamClassifier`, `HomographyEstimator`, `Pipeline.run` → `PipelineResult` |
-| Evaluation | `tv.evaluation` (+ `Model.evaluate`) | `evaluate`, `evaluate_detector`, `evaluate_lines`, `evaluate_tracking`, `evaluate_tracking_clips` → `TrackingMetrics`, `evaluate_homography` / `evaluate_homography_clips` → `HomographyMetrics`, `evaluate_teams` / `evaluate_teams_clips` → `TeamMetrics`, `compare_with_statsbomb` |
-| Match analysis | `tv.analysis` | `attack_direction`, `ball_carriers`, `possession`, `passes`, `pass_counts`, `carrier_table`, `velocities`, `space_control` → `SpaceControl` |
+| Evaluation | `tv.evaluation` (+ `Model.evaluate`) | `evaluate`, `evaluate_detector`, `evaluate_lines`, `evaluate_tracking`, `evaluate_tracking_clips` → `TrackingMetrics`, `evaluate_homography` / `evaluate_homography_clips` → `HomographyMetrics`, `evaluate_teams` / `evaluate_teams_clips` → `TeamMetrics`, `compare_with_statsbomb`, `evaluate_probabilities`, `compare_probabilities` |
+| Match analysis | `tv.analysis` | `attack_direction`, `ball_carriers`, `possession`, `passes`, `pass_counts`, `carrier_table`, `velocities`, `space_control` → `SpaceControl`, `shot_geometry` |
 | Results visualisation | `tv.viz` | `FrameAnnotator`, `PitchRadar`, `warp_to_pitch`, `pitch_to_birds_eye`, `render_video`, `draw_annotations`, `show`, plotting helpers |
 | CLI mode | `tv.run_file`, `tactifoot` | `run_file.load` → `RunFile` (`sections`, `run`, `build_pipeline`, `render_video`); `tactifoot run/train/evaluate/info` |
 
@@ -91,6 +91,7 @@ src/tactifoot_vision/
                       lines.py (PitchLineModel) with _line_net.py (its torch code)
   evaluation/         detection.py, tracking.py, hota.py (TrackEval),
                       homography.py, lines.py (evaluate_lines), statsbomb.py,
+                      probability.py (xG metrics, group bootstrap),
                       __init__ (evaluate dispatcher)
   pitch/              pitch.py (SoccerPitch, pitch_markings), markings.py (the 20 markings'
                       geometry), fit.py (the homography fit: LinePoints, FitConfig, solve),
@@ -105,7 +106,8 @@ src/tactifoot_vision/
                       homographies.py (frame_homography, smooth_homographies)
   analysis/           direction.py (attack_direction), carriers.py (ball_carriers,
                       possession, passes, pass_counts, carrier_table),
-                      velocity.py (velocities), space.py (space_control)
+                      velocity.py (velocities), space.py (space_control),
+                      shots.py (shot_geometry)
   viz/                annotate.py, radar.py, birds_eye.py, video.py, plots.py,
                       subpixel.py (fixed-point coordinates for cv2 drawing),
                       trail.py (fading trails from history: ball trail, radar tails)
@@ -163,6 +165,7 @@ examples/             one script per functional area
 * `analysis/carriers.py`: `ball_carriers`, `possession`, `passes`, `pass_counts`, `carrier_table`
 * `analysis/velocity.py`: `velocities`
 * `analysis/space.py`: `SpaceControl`, `space_control`
+* `analysis/shots.py`: `shot_geometry`
 
 ## Module specifications
 
@@ -528,6 +531,26 @@ examples/             one script per functional area
   on its own, then pools the matched people of several `(result, clip)`
   pairs, as one clip holding them all with its tracks and teams kept apart;
   `team_mapping` is `None` over several clips.
+* `evaluate_probabilities(labels, probabilities, groups=None, draws=2000,
+  seed=0)` → a table `value, low, high` with one row per metric, for the
+  probabilities of a yes/no outcome such as xG against goals; it needs no
+  model of ours. The rows: `log_loss` (probabilities clipped to `[1e-6, 1 -
+  1e-6]`), `brier`, `brier_skill_score` (against always predicting the mean
+  label of the same shots), `ece` (10 equal-width bins), `auc`,
+  `calibration_slope` and `calibration_intercept` (the logistic regression of
+  the label on the probability's logit, both fitted together, without
+  regularisation). A metric is NaN where it is undefined: with one class, all
+  but `log_loss`, `brier` and `ece`; the calibration line also when the
+  classes' probabilities do not overlap, or too little to fit. `low` and
+  `high` are a 95% interval from a bootstrap that resamples whole `groups`
+  (matches) over the draws where the metric is defined, deterministic under
+  `seed`; without `groups` each shot is its own group, which is too narrow for
+  shots of the same matches, and one group has no interval (NaN). About 4 s
+  for 3,000 shots.
+* `compare_probabilities(labels, first, second, groups=None, draws=2000,
+  seed=0)` → the same table for the metrics of `first` minus those of
+  `second`, both scored on every draw, so the interval is of the paired
+  difference; twice the time.
 
 ### Inference (`tv.tracking`, `tv.teams`, `tv.pipeline`)
 
@@ -750,8 +773,9 @@ examples/             one script per functional area
 
 ### Match analysis (`tv.analysis`)
 
-Pure functions over a `PipelineResult`; they change nothing and write
-nothing (`PipelineResult.export` writes their tables).
+Pure functions over a `PipelineResult` (`shot_geometry`: over pitch
+positions); they change nothing and write nothing (`PipelineResult.export`
+writes their tables).
 
 * `attack_direction(result, min_separation=1.0)` → `{team_id: 1 | -1}`: `1` attacks the goal at
   `x = pitch.length`, `-1` the goal at `x = 0`. A run is one period, so call
@@ -838,6 +862,22 @@ nothing (`PipelineResult.export` writes their tables).
     parameters (goalkeepers too); a cell is contested as if the ball were
     already there. The defaults are Spearman's, not tuned here. About 0.1 s
     a frame on 1 m cells with 22 players.
+* `shot_geometry(shooter, direction, *, opponents, teammates,
+  goalkeeper=None, pitch=None, radius=3.0)` → a dict of one shot's features
+  from pitch positions in `pitch` units, `direction` as `attack_direction`
+  gives it: `distance` to the goal's centre and `goal_angle` between the
+  posts (radians); `opponents_in_triangle` and `teammates_in_triangle` (the
+  shooter and the two posts, edges included, outfield players only);
+  `nearest_opponent` (outfield) and `opponents_within_radius` (goalkeeper
+  included); `goalkeeper_distance` to the shooter, `goalkeeper_goal_distance`
+  and `goalkeeper_offset`, signed, from the line between the shooter and the
+  goal's centre. Lengths and `radius` are metres on a 105 x 68 m pitch
+  whatever the units, and the goal is 7.32 m wide there, so its posts on
+  `SoccerPitch(120, 80)` are at `y` = 35.7 and 44.3, not StatsBomb's nominal
+  36 and 44. People without a position are left out; without a goalkeeper
+  their features are NaN. The caller picks the frame: the contact or
+  earlier, or the positions leak what followed. Who the shooter is and which
+  frame is the contact are not decided here (`tv.xg`, not built yet).
 
 ### Results visualisation (`tv.viz`)
 
