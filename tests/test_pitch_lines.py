@@ -388,6 +388,7 @@ def test_float32_training_saves_no_scaler_and_the_manifest_records_the_precision
 
 def test_training_with_loader_workers_after_opencv_threads_does_not_hang(tmp_path):
     """A forked loader worker could deadlock in OpenCV once the parent had used its threads."""
+    import contextlib
     import os
     import signal
     import subprocess
@@ -413,7 +414,8 @@ print("trained")
     try:
         out, err = process.communicate(timeout=120)
     except BaseException:
-        os.killpg(process.pid, signal.SIGKILL)
+        with contextlib.suppress(ProcessLookupError):  # it ended by itself
+            os.killpg(process.pid, signal.SIGKILL)
         process.communicate()
         raise
     assert "trained" in out, err[-2000:]
