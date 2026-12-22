@@ -56,7 +56,7 @@ class ByteTrackTracker(Tracker):
         rate = self.frame_rate or fps or 30.0
         self._tracker = BoTSORTTracker(
             # In frames of this video; sv.ByteTrack dropped a track one frame late.
-            lost_track_buffer=int(max(1, round(rate)) / 30 * self.lost_track_buffer)
+            lost_track_buffer=max(1, int(round(rate) / 30 * self.lost_track_buffer))
             + 1,
             frame_rate=30,
             high_conf_det_threshold=self.track_activation_threshold,

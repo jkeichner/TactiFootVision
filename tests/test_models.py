@@ -273,7 +273,16 @@ def test_rfdetr_checkpoint_of_an_unknown_epoch_only_costs_the_metrics(tmp_path, 
     best = _write_best(tmp_path / "checkpoint_best_total.pth", 1, "regular")
     torch.save({"loops": {}}, best)  # as if a later rfdetr kept the epoch elsewhere
     assert _final_metrics(_read_log(log), best) == {}
-    assert "does not record 'fit_loop'" in caplog.text
+    assert "no 'fit_loop' in it" in caplog.text
+
+
+def test_rfdetr_log_without_the_map_only_costs_the_metrics(tmp_path, caplog):
+    log = tmp_path / "metrics.csv"
+    _write_log(log, (0.3, 0.2))
+    history = _read_log(log).drop(columns="val/ema_mAP_50_95")
+    best = _write_best(tmp_path / "checkpoint_best_total.pth", 1, "ema")
+    assert _final_metrics(history, best) == {}
+    assert "val/ema_mAP_50_95" in caplog.text
 
 
 def test_rfdetr_metrics_skip_an_epoch_without_validation(tmp_path):

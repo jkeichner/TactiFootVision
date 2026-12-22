@@ -64,14 +64,16 @@ def test_bytetrack_empty_output_keeps_data_keys():
 
 
 @pytest.mark.parametrize(
-    ("frame_rate", "fps", "longest_gap"),
-    [(None, 25, 26), (None, 60, 61), (30, 60, 31)],  # as sv.ByteTrack 0.25.1
+    ("frame_rate", "fps", "buffer", "longest_gap"),
+    [(None, 25, 30, 26), (None, 60, 30, 61), (30, 60, 30, 31), (None, 25, 1, 2)],
 )
-def test_bytetrack_keeps_a_lost_track_for_the_buffer(frame_rate, fps, longest_gap):
+def test_bytetrack_keeps_a_lost_track_for_the_buffer(
+    frame_rate, fps, buffer, longest_gap
+):  # as sv.ByteTrack 0.25.1
     seen, nothing = _detections([[0, 0, 40, 90]], ["player"]), _detections([], [])
 
     def id_after(gap: int) -> int:
-        tracker = ByteTrackTracker(lost_track_buffer=30, frame_rate=frame_rate)
+        tracker = ByteTrackTracker(lost_track_buffer=buffer, frame_rate=frame_rate)
         tracker.reset(fps=fps)
         for detections in [seen, seen, *[nothing] * gap, seen, seen]:
             tracked = tracker.update(detections, FRAME)
