@@ -43,7 +43,7 @@ class _Options:
     gate_speed: float
     max_gap: float
     static_radius: float
-    static_window: float
+    static_window: float | None
     static_share: float
     spot_radius: float
     max_person_iou: float
@@ -59,9 +59,11 @@ class _Options:
         for name in ("restart_after", "spot_radius", "isolation"):
             if getattr(self, name) < 0:
                 raise ValueError(f"{name} must be >= 0")
-        for name in ("gate", "gate_speed", "max_gap", "static_radius", "static_window"):
+        for name in ("gate", "gate_speed", "max_gap", "static_radius"):
             if getattr(self, name) <= 0:
                 raise ValueError(f"{name} must be positive")
+        if self.static_window is not None and self.static_window <= 0:
+            raise ValueError("static_window must be positive or None")
 
     def elapsed(self, dt: float) -> float:
         """Seconds the ball counts as moving: past ``max_gap`` it is taken as stopped."""
@@ -75,14 +77,14 @@ class _Options:
 @POSTPROCESSES.register(PostProcessName.TRACK_BALL)
 def track_ball(
     result: PipelineResult,
-    min_confidence: float = 0.12,
-    restart_confidence: float = 0.45,
+    min_confidence: float = 0.05,
+    restart_confidence: float = 0.15,
     restart_after: float = 0.25,
-    gate: float = 1.5,
-    gate_speed: float = 32.5,
-    max_gap: float = 0.5,
+    gate: float = 3.0,
+    gate_speed: float = 65.0,
+    max_gap: float = 2.0,
     static_radius: float = 0.7,
-    static_window: float = 3.2,
+    static_window: float | None = None,
     static_share: float = 0.75,
     spot_radius: float = 0.6,
     max_person_iou: float = 0.5,
@@ -94,12 +96,14 @@ def track_ball(
        ``spot_radius`` m of a painted spot of ``result.pitch``, or whose box
        matches a person's (IoU above ``max_person_iou``: a detector that
        scores every box in every class reports players as balls too) are
-       dropped. So is a static candidate: one with a candidate within
-       ``static_radius`` m in at least ``static_share`` of the frames within
-       ``static_window / 2`` s of it. Only windows spanning at least half of
-       ``static_window`` count, so a clip shorter than that keeps them. A
-       ball at rest that long (before a set piece) is dropped too, and so
-       is the real ball on a spot.
+       dropped. With a ``static_window``, so is a static candidate: one with
+       a candidate within ``static_radius`` m in at least ``static_share``
+       of the frames within ``static_window / 2`` s of it. Only windows
+       spanning at least half of ``static_window`` count, so a clip shorter
+       than that keeps them. A ball at rest that long (before a set piece)
+       is dropped too, and so is the real ball on a spot. That is why the
+       static test is off by default; switch it on (20 s) for footage with
+       spare balls lying around, which may otherwise start the track.
     2. The ball is followed frame by frame: the next position is predicted
        at constant velocity, and of the candidates within
        ``gate + gate_speed * dt`` m of it (``dt`` being the time since the
@@ -119,8 +123,10 @@ def track_ball(
        and ``data["interpolated"]`` is ``True`` (``False`` on measured balls).
 
     Frames with no ball chosen get an empty ``ball``; the candidates are
-    left as they are. The tables export the flag as ``interpolated``. Run
-    this after any post-process that changes the homographies (such as one
+    left as they are. The tables export the flag as ``interpolated``. The
+    defaults were tuned on SoccerNet GSR with ball candidates down to
+    confidence 0.05, so the detector should keep them
+    (``class_conf={"ball": 0.05}``). Run this after any post-process that changes the homographies (such as one
     calling :func:`~tactifoot_vision.pipeline.reproject`): those re-project
     the chosen ball, they do not choose it again.
 
@@ -133,7 +139,8 @@ def track_ball(
         gate_speed: metres per second the gate widens while the ball is missing.
         max_gap: longest gap in seconds that is filled; the gate stops widening there.
         static_radius: metres within which a candidate counts as not moving.
-        static_window: seconds around a frame the static test looks at.
+        static_window: seconds around a frame the static test looks at;
+            ``None`` switches the test off.
         static_share: share of that window a static candidate is seen in.
         spot_radius: metres around a painted spot within which candidates are dropped.
         max_person_iou: candidates overlapping a person box more than this are dropped.
@@ -227,6 +234,8 @@ def _static(
     positions: list[np.ndarray], times: np.ndarray, options: _Options
 ) -> list[np.ndarray]:
     """Per frame, which candidates stay in place over the window around their frame."""
+    if options.static_window is None:
+        return [np.zeros(len(xy), dtype=bool) for xy in positions]
     counts = np.array([len(xy) for xy in positions])
     # every candidate in one array: frame i's are rows starts[i]:starts[i + 1]
     starts = np.concatenate([[0], np.cumsum(counts)])

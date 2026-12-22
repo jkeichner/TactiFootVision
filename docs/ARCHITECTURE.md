@@ -601,8 +601,10 @@ examples/             one script per functional area
   `track_embedding_samples` their number, so a post-process
   (`assign_roles`) can compare kits without the video. `PipelineResult.load`
   refuses a result saved before results kept them.
-  `FrameResult.ball_candidates` keeps every ball detection of the frame,
-  best confidence first, with its `pitch_xy`; `ball` is the chosen one: the
+  `FrameResult.ball_candidates` keeps the ball detections of the frame
+  whose longer side is at most `Pipeline(ball_max_side=45)` pixels at 1080p
+  (scaled by the frame height; `None` keeps all; larger "balls" are mostly
+  people), best confidence first, with `pitch_xy`; `ball` is the chosen one: the
   best candidate, until `track_ball` chooses another. The tables and
   freeze frames export `ball` only, so they keep one ball row per frame,
   with an `interpolated` flag.
@@ -634,8 +636,11 @@ examples/             one script per functional area
   units to metres of a 105 x 68 m pitch.
 * `track_ball(result, ...)` (`pipeline/ball.py`, registered as
   `track_ball`) chooses one ball per frame among the candidates: it drops
-  candidates that are weak, static, on a painted spot of `result.pitch` or
-  matching a person's box (RF-DETR scores every box in every class), follows
+  candidates that are weak, on a painted spot of `result.pitch`, matching a
+  person's box (RF-DETR scores every box in every class) or, with a
+  `static_window`, static (off by default: it also drops the live ball at
+  rest before a set piece; 20 s suits footage with spare balls lying
+  around, which may otherwise start the track), follows
   the ball with a constant-velocity gate on the pitch, restarts only on a
   confident candidate after `restart_after`, removes outliers (far from the
   balls on both sides, or weak and alone) and fills gaps of up to `max_gap`,
