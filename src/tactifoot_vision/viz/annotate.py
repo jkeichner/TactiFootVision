@@ -1,6 +1,7 @@
 """Drawing pipeline results and dataset labels onto images."""
 
 import logging
+import threading
 from collections.abc import Sequence
 
 import cv2
@@ -43,6 +44,7 @@ RING_WIDTH = 1.3
 RING_ASPECT = 0.35
 
 logger = logging.getLogger(__name__)
+_WARN_ONCE = threading.Lock()  # render_video draws on several threads
 
 _FONT = cv2.FONT_HERSHEY_SIMPLEX
 
@@ -249,12 +251,13 @@ class FrameAnnotator:
         self, image: np.ndarray, masks: ObjectMasks | None, lookup: np.ndarray
     ) -> None:
         if masks is None:
-            if not self._warned_no_masks:
+            with _WARN_ONCE:
+                warned, self._warned_no_masks = self._warned_no_masks, True
+            if not warned:
                 logger.warning(
                     "draw_masks=True but the result has no masks; run the pipeline "
                     "with a mask tracker (sam2) and keep_masks=True"
                 )
-                self._warned_no_masks = True
             return
         tints = np.array([c.as_bgr() for c in self._palette.colors], dtype=np.float32)
         height, width = image.shape[:2]

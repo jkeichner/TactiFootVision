@@ -2,7 +2,10 @@
 
 import inspect
 import logging
+import os
+from collections import deque
 from collections.abc import Sequence
+from concurrent.futures import Future, ThreadPoolExecutor
 from math import gcd
 from pathlib import Path
 from typing import Any, Literal
@@ -19,6 +22,10 @@ from tactifoot_vision.viz.radar import PitchRadar, check_overlay, overlay
 
 logger = logging.getLogger(__name__)
 
+# render_video's default number of drawing threads stops here: with an overlay one
+# or two already outrun the single-threaded encoder, a bird's-eye view gains up to 4.
+MAX_WORKERS = 4
+
 
 def render_video(
     result: PipelineResult,
@@ -34,6 +41,7 @@ def render_video(
     progress: bool = True,
     birds_eye: bool = False,
     ball_carriers: Sequence[int | None] | None = None,
+    workers: int | None = None,
 ) -> Path:
     """Re-read ``source`` and write the frames in ``result`` annotated to an mp4.
 
@@ -72,6 +80,11 @@ def render_video(
             goes to ``annotator.annotate(..., ball_carrier=...)``, which rings
             that person. Not drawn with ``birds_eye``, but its length is
             still checked.
+        workers: how many frames are drawn at once, each on its own thread;
+            default half the CPUs, at most ``MAX_WORKERS``. The video is the
+            same for any number. The annotator and the radar are shared by the
+            threads and called in no fixed order, which their statelessness
+            allows (ADR 0003); a subclass that keeps state needs ``workers=1``.
 
     Returns:
         The written path. Settings are checked before ``output`` is opened, an
@@ -95,7 +108,10 @@ def render_video(
         fps=fps,
         radar=radar,
         birds_eye=birds_eye,
+        workers=workers,
     )
+    if workers is None:
+        workers = min(MAX_WORKERS, max(1, (os.process_cpu_count() or 1) // 2))
     if ball_carriers is not None and len(ball_carriers) != len(result.frames):
         raise ValueError(
             f"ball_carriers has {len(ball_carriers)} entries but the result has "
@@ -153,6 +169,37 @@ def render_video(
     if not writer.isOpened():
         raise RuntimeError(f"OpenCV cannot write {output}")
 
+    def draw(index: int, frame: np.ndarray) -> np.ndarray:
+        frame_result = by_index[index]
+        history = result.window(index, trail_seconds) if trail_seconds else None
+        if birds_eye:  # check_render_options: there is a radar
+            image = radar.draw(
+                frame_result, frame=frame, history=history,
+                velocities=velocities_by_index[index],
+            )  # fmt: skip
+            return cv2.copyMakeBorder(
+                image, 0, size[1] - image.shape[0], 0, size[0] - image.shape[1],
+                cv2.BORDER_REPLICATE,
+            )  # fmt: skip
+        image = annotator.annotate(
+            frame, frame_result, history=history, ball_carrier=carriers[index]
+        )
+        if not radar:
+            return image
+        return overlay(
+            image,
+            radar.draw(
+                frame_result,
+                history=history,
+                frame_size=result.frame_size,
+                velocities=velocities_by_index[index],
+            ),
+            position=overlay_position,
+            width_fraction=overlay_width_fraction,
+            alpha=overlay_alpha,
+            padding=overlay_padding,
+        )
+
     bar = None
     if progress:
         from tqdm.auto import tqdm
@@ -160,51 +207,37 @@ def render_video(
         bar = tqdm(total=len(indices), desc="Rendering", unit="frame")
     written: set[int] = set()
     complete = False
+    # This thread decodes, `drawing` draws and `encoding` writes in frame order.
+    drawing = ThreadPoolExecutor(workers, "render-draw")
+    encoding = ThreadPoolExecutor(1, "render-encode")
+    in_flight: deque[tuple[int, Future[None]]] = deque()
+
+    def finish_oldest() -> None:
+        index, encoded = in_flight.popleft()
+        encoded.result()  # raises what drawing or writing the frame raised
+        written.add(index)
+        if bar is not None:
+            bar.update()
+
     try:
         for index, frame in reader.frames(
             start=indices[0], end=indices[-1] + 1, stride=step
         ):
-            if not written and frame.shape[:2] != reader.size[::-1]:
+            if index == indices[0] and frame.shape[:2] != reader.size[::-1]:
                 raise ValueError(
                     f"{reader.path} decodes to {frame.shape[1]}x{frame.shape[0]} frames "
                     f"but its header says {reader.size[0]}x{reader.size[1]} (rotation "
                     "metadata?); re-encode the video without rotation and rerun the pipeline"
                 )
-            frame_result = by_index.get(index)
-            if frame_result is None:
+            if index not in by_index:
                 continue
-            history = result.window(index, trail_seconds) if trail_seconds else None
-            if birds_eye:  # check_render_options: there is a radar
-                image = radar.draw(
-                    frame_result, frame=frame, history=history,
-                    velocities=velocities_by_index[index],
-                )  # fmt: skip
-                image = cv2.copyMakeBorder(
-                    image, 0, size[1] - image.shape[0], 0, size[0] - image.shape[1],
-                    cv2.BORDER_REPLICATE,
-                )  # fmt: skip
-            else:
-                image = annotator.annotate(
-                    frame, frame_result, history=history, ball_carrier=carriers[index]
-                )
-                if radar:
-                    image = overlay(
-                        image,
-                        radar.draw(
-                            frame_result,
-                            history=history,
-                            frame_size=result.frame_size,
-                            velocities=velocities_by_index[index],
-                        ),
-                        position=overlay_position,
-                        width_fraction=overlay_width_fraction,
-                        alpha=overlay_alpha,
-                        padding=overlay_padding,
-                    )
-            writer.write(image)
-            written.add(index)
-            if bar is not None:
-                bar.update()
+            drawn = drawing.submit(draw, index, frame)
+            encoded = encoding.submit(lambda drawn=drawn: writer.write(drawn.result()))
+            in_flight.append((index, encoded))
+            if len(in_flight) >= 2 * workers + 2:  # bounds the frames in memory
+                finish_oldest()
+        while in_flight:
+            finish_oldest()
         if not written:
             raise RuntimeError(
                 f"{reader.path} has no frame of the result (first index {indices[0]})"
@@ -217,6 +250,9 @@ def render_video(
             )
         complete = True
     finally:
+        # Waits for the frame being written: the writer must be idle to release.
+        encoding.shutdown(cancel_futures=True)
+        drawing.shutdown(cancel_futures=True)
         writer.release()
         if bar is not None:
             bar.close()
@@ -231,7 +267,7 @@ def check_render_options(**options: Any) -> None:
 
     Takes any :func:`render_video` keyword arguments (a name it does not take
     is a ``ValueError``) and checks the values it knows: the overlay settings,
-    ``fps``, and ``birds_eye`` with ``radar=False``. The others pass
+    ``fps``, ``workers``, and ``birds_eye`` with ``radar=False``. The others pass
     unchecked, so a new ``render_video`` parameter needs no change here. A
     run file uses this to fail before the first frame instead of after the
     whole run.
@@ -251,6 +287,9 @@ def check_render_options(**options: Any) -> None:
     fps = options.get("fps")
     if fps is not None and fps <= 0:
         raise ValueError(f"fps must be > 0, got {fps}")
+    workers = options.get("workers")
+    if workers is not None and workers < 1:
+        raise ValueError(f"workers must be >= 1, got {workers}")
     if options.get("birds_eye") and options.get("radar") is False:
         raise ValueError(
             "birds_eye=True draws the radar on the warped frame; "
