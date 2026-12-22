@@ -11,6 +11,11 @@ from tactifoot_vision.data.labelled_clip import (
     load_labelled_clip,
 )
 from tactifoot_vision.data.pitch_lines import load_pitch_lines, render_line_targets
+from tactifoot_vision.data.split_leakage import (
+    SplitLeakage,
+    source_clip,
+    source_frame,
+)
 from tactifoot_vision.data.statsbomb import load_statsbomb
 from tactifoot_vision.data.synthetic import broadcast_homographies, synthetic_pitch_clip
 from tactifoot_vision.data.video import VideoReader, extract_frames
@@ -23,6 +28,7 @@ __all__ = [
     "LabelledClip",
     "LabelledFrame",
     "Sample",
+    "SplitLeakage",
     "Task",
     "Truth",
     "VideoReader",
@@ -34,5 +40,7 @@ __all__ = [
     "load_pitch_lines",
     "load_statsbomb",
     "render_line_targets",
+    "source_clip",
+    "source_frame",
     "synthetic_pitch_clip",
 ]
