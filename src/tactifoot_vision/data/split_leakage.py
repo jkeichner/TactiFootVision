@@ -37,11 +37,15 @@ def source_frame(sample: "Sample") -> str:
     if _ROBOFLOW_COPY.search(stem):
         return _ROBOFLOW_COPY.sub("", stem)
     path = PurePosixPath(sample.image_path.resolve().as_posix())
-    folders = list(path.parent.parts)
-    split_at = -2 if folders[-1] == "images" else -1  # <split>/images or <split>
-    if folders[split_at] in _SPLIT_FOLDERS:
-        del folders[split_at]
-    return str(PurePosixPath(*folders) / path.stem)
+    folders = path.parent.parts
+    kept = [
+        part
+        for i, part in enumerate(folders)
+        # the split of <split>/images/..., images/<split>/... and <split>/<image>
+        if part not in _SPLIT_FOLDERS
+        or not (i == len(folders) - 1 or "images" in (folders[i - 1], folders[i + 1]))
+    ]
+    return str(PurePosixPath(*kept) / path.stem)
 
 
 def source_clip(sample: "Sample") -> str:

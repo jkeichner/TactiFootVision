@@ -660,6 +660,8 @@ def _clip_dataset(clips):
         # the other dataset layouts: COCO, images/<split>
         ("/d/valid/7.jpg", "/d/7", "/d/#"),
         ("/d/images/val/7.jpg", "/d/images/7", "/d/images/#"),
+        ("/d/valid/images/c1/7.jpg", "/d/images/c1/7", "/d/images/c1/#"),
+        ("/d/images/val/c1/7.jpg", "/d/images/c1/7", "/d/images/c1/#"),
         ("/d/validation/images/7.jpg", "/d/images/7", "/d/images/#"),
         ("/d/train/images/test.jpg", "/d/images/test", "/d/images/test"),
         ("/d/train/images/crowd.jpg", "/d/images/crowd", "/d/images/crowd"),

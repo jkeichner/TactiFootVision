@@ -248,7 +248,7 @@ examples/             one script per functional area
   recognised (resplit before augmenting).
 * `Dataset.split_leakage()` → `SplitLeakage`: `frames` and `clips` map each
   split pair to the shared ones, `summary()` counts them with an example.
-  Loading or resplitting a dataset whose test split shares source frames with
+  Loading a YOLO or COCO dataset, or resplitting any, whose test split shares source frames with
   another split logs a warning, as does a YOLO `data.yaml` that names the same
   images for two splits (the second is skipped).
 * The YOLO and COCO readers refuse class ids outside the dataset's classes,
