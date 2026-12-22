@@ -1,4 +1,4 @@
-"""Match analysis: pure functions over a :class:`~tactifoot_vision.pipeline.PipelineResult`."""
+"""Match analysis: pure functions over a :class:`~tactifoot_vision.pipeline.PipelineResult` or its pitch positions."""
 
 from tactifoot_vision.analysis.carriers import (
     ball_carriers,
@@ -8,6 +8,7 @@ from tactifoot_vision.analysis.carriers import (
     possession,
 )
 from tactifoot_vision.analysis.direction import attack_direction
+from tactifoot_vision.analysis.shots import shot_geometry
 from tactifoot_vision.analysis.space import SpaceControl, space_control
 from tactifoot_vision.analysis.velocity import velocities
 
@@ -19,6 +20,7 @@ __all__ = [
     "pass_counts",
     "passes",
     "possession",
+    "shot_geometry",
     "space_control",
     "velocities",
 ]

@@ -1,4 +1,4 @@
-"""Backend-independent evaluation: detection mAP, tracking, homography error, team accuracy, role confusion and StatsBomb comparison."""
+"""Backend-independent evaluation: detection mAP, tracking, homography error, team accuracy, role confusion, StatsBomb comparison and probability (xG) metrics."""
 
 import inspect
 from typing import Any
@@ -17,6 +17,10 @@ from tactifoot_vision.evaluation.metrics import (
     HomographyMetrics,
     TeamMetrics,
     TrackingMetrics,
+)
+from tactifoot_vision.evaluation.probability import (
+    compare_probabilities,
+    evaluate_probabilities,
 )
 from tactifoot_vision.evaluation.statsbomb import compare_with_statsbomb
 from tactifoot_vision.evaluation.teams import evaluate_teams, evaluate_teams_clips
@@ -66,12 +70,14 @@ __all__ = [
     "HomographyMetrics",
     "TeamMetrics",
     "TrackingMetrics",
+    "compare_probabilities",
     "compare_with_statsbomb",
     "evaluate",
     "evaluate_detector",
     "evaluate_homography",
     "evaluate_homography_clips",
     "evaluate_lines",
+    "evaluate_probabilities",
     "evaluate_teams",
     "evaluate_teams_clips",
     "evaluate_tracking",
