@@ -4,7 +4,7 @@ import logging
 import numbers
 import random
 from collections import Counter
-from collections.abc import Iterable, Iterator, Mapping
+from collections.abc import Callable, Hashable, Iterable, Iterator, Mapping
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 
@@ -15,6 +15,11 @@ import pandas as pd
 from tactifoot_vision.data._files import clipped_box
 from tactifoot_vision.data.annotations import Annotations, Task
 from tactifoot_vision.data.labelled_clip import LabelledClip, Truth
+from tactifoot_vision.data.split_leakage import (
+    SplitLeakage,
+    find_split_leakage,
+    warn_leaked_test,
+)
 from tactifoot_vision.data.video import sequence_images
 from tactifoot_vision.enums import (
     DetectionKey,
@@ -99,13 +104,17 @@ class Dataset:
     def from_yolo(cls, data_yaml: str | Path) -> "Dataset":
         from tactifoot_vision.data import yolo
 
-        return yolo.read_dataset(Path(data_yaml))
+        dataset = yolo.read_dataset(Path(data_yaml))
+        warn_leaked_test(dataset.splits)
+        return dataset
 
     @classmethod
     def from_coco(cls, root: str | Path) -> "Dataset":
         from tactifoot_vision.data import coco
 
-        return coco.read_dataset(Path(root))
+        dataset = coco.read_dataset(Path(root))
+        warn_leaked_test(dataset.splits)
+        return dataset
 
     @classmethod
     def from_clips(
@@ -236,6 +245,15 @@ class Dataset:
             )
         return pd.DataFrame(rows).set_index("split") if rows else pd.DataFrame()
 
+    def split_leakage(self) -> SplitLeakage:
+        """Source frames and clips that sit in more than one split, per split pair.
+
+        They are told apart by file name, see
+        :func:`~tactifoot_vision.data.source_frame` and
+        :func:`~tactifoot_vision.data.source_clip`.
+        """
+        return find_split_leakage(self.splits)
+
     def __repr__(self) -> str:
         sizes = ", ".join(f"{s}={len(self.splits[s])}" for s in self.split_names)
         return (
@@ -275,15 +293,34 @@ class Dataset:
         return replace(self, splits=splits)
 
     def resplit(
-        self, train: float = 0.8, valid: float = 0.2, test: float = 0.0, seed: int = 0
+        self,
+        train: float = 0.8,
+        valid: float = 0.2,
+        test: float = 0.0,
+        seed: int = 0,
+        group_by: Callable[[Sample], Hashable] | None = None,
     ) -> "Dataset":
         """Pool every image and split again with the given fractions.
 
         Split boundaries are rounded cumulatively and the rounding remainder
         goes to the last split with a non-zero fraction, so a split asked to
         be empty (``test=0``) stays empty.
+
+        With ``group_by``, all images with the same key stay in one split:
+        ``group_by=source_clip`` keeps the frames of a clip together,
+        ``group_by=source_frame`` only the augmented copies of a frame. The
+        fractions still count images. Groups are placed largest first, each in
+        the split that lacks most images, which leaves every split within one
+        group's size of its fraction; ``seed`` orders the groups of equal size.
+
+        A test split that shares source frames with another split is logged as
+        a warning.
         """
-        splits = _split_by_fractions(list(self), train, valid, test, seed)
+        if group_by is None:
+            splits = _split_by_fractions(list(self), train, valid, test, seed)
+        else:
+            splits = _split_groups(list(self), group_by, train, valid, test, seed)
+        warn_leaked_test(splits)
         return replace(self, splits=splits)
 
     def merge(self, other: "Dataset") -> "Dataset":
@@ -573,12 +610,7 @@ def _split_by_fractions[T](
     Boundaries are rounded cumulatively and the remainder goes to the last
     split with a non-zero fraction, so a zero fraction stays empty.
     """
-    fractions = {Split.TRAIN: train, Split.VALID: valid, Split.TEST: test}
-    if any(f < 0 for f in fractions.values()):
-        raise ValueError(f"Split fractions must not be negative, got {fractions}")
-    total = train + valid + test
-    if not np.isclose(total, 1.0):
-        raise ValueError(f"Split fractions must sum to 1, got {total}")
+    fractions = _checked_fractions(train, valid, test)
     pool = list(items)
     random.Random(seed).shuffle(pool)
     last = max(i for i, f in enumerate(fractions.values()) if f > 0)
@@ -589,6 +621,41 @@ def _split_by_fractions[T](
         splits[name] = pool[begin:end]
         begin = end
     return {k: v for k, v in splits.items() if v}
+
+
+def _split_groups(
+    samples: list[Sample],
+    group_by: Callable[[Sample], Hashable],
+    train: float,
+    valid: float,
+    test: float,
+    seed: int,
+) -> dict[str, list[Sample]]:
+    """The non-empty splits of these fractions, never dividing a ``group_by`` group."""
+    fractions = _checked_fractions(train, valid, test)
+    by_key: dict[Hashable, list[Sample]] = {}
+    for sample in samples:
+        by_key.setdefault(group_by(sample), []).append(sample)
+    groups = list(by_key.values())
+    random.Random(seed).shuffle(groups)
+    groups.sort(key=len, reverse=True)
+    lacking = {name: len(samples) * f for name, f in fractions.items() if f > 0}
+    splits: dict[str, list[Sample]] = {name: [] for name in lacking}
+    for group in groups:
+        name = max(lacking, key=lacking.__getitem__)
+        splits[name] += group
+        lacking[name] -= len(group)
+    return {k: v for k, v in splits.items() if v}
+
+
+def _checked_fractions(train: float, valid: float, test: float) -> dict[str, float]:
+    fractions = {Split.TRAIN: train, Split.VALID: valid, Split.TEST: test}
+    if any(f < 0 for f in fractions.values()):
+        raise ValueError(f"Split fractions must not be negative, got {fractions}")
+    total = train + valid + test
+    if not np.isclose(total, 1.0):
+        raise ValueError(f"Split fractions must sum to 1, got {total}")
+    return fractions
 
 
 def _subset_count(want: object, available: int) -> int:

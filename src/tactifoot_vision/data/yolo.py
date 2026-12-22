@@ -56,7 +56,9 @@ def read_dataset(data_yaml: Path) -> Dataset:
             continue
         images = tuple(_list_images(config[key], root))
         if images in loaded:  # Roboflow exports often reuse the valid images as "test"
-            logger.info("Split %r repeats split %r; skipping it", split, loaded[images])
+            logger.warning(
+                "Split %r repeats split %r; skipping it", split, loaded[images]
+            )
             continue
         loaded[images] = split
         splits[split] = [_read_sample(image, len(class_names)) for image in images]
