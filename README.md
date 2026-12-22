@@ -80,9 +80,10 @@ the keypoint estimator.
   the causal track, `HomographyEstimator(guard_rejected_fits=True)` (run file:
   `homography: {guard_rejected_fits: true}`) returns the filter's prediction
   instead of a rejected fit when the prediction explains more of the frame's
-  line points. On that valid set it cut the worst clip from 27.6 to 0.48 m,
-  but it is off by default: it failed its own acceptance rule on TS-WorldCup
-  and has no held-out numbers (docs/adr/0005).
+  line points. On that valid set it cut the worst clip from 27.6 to 0.48 m
+  (three of the five seeds hardly change), but it is off by default: it
+  failed its own acceptance rule on TS-WorldCup and has no held-out numbers
+  (docs/adr/0005).
 - **Fewer single images get a matrix.** On SoccerNet's Camera Calibration
   test images, 77.1 % get one, against 83.9 % for the keypoint estimator. A
   fit that the visible lines leave undetermined is refused rather than

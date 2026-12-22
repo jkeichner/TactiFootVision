@@ -139,10 +139,10 @@ The recipe was trained four more times, with seeds 1 to 4 (development rows on v
 
 `HomographyEstimator(guard_rejected_fits=True)` brings back the strict guard of part 2, as amended (a tie returns the fit). The default stays the behaviour the held-out run measured, and the measurements above stand. This changes one consequence only: the guard is no longer absent from the package.
 
-- **For it.** On GSR valid it cuts the worst clip's causal D1b p95 from 27.6 to 0.48 m with seed 4 and from 2.06 to 0.56 m with seed 1. At the 85 real cuts of part 3 it changed nothing. The `final` track is the same with it on and off.
-- **Against it.** It failed the acceptance rule written for it: with seed 0, away from the cuts of part 3, jitter on TS-WorldCup rose by 0.012 m [0.003, 0.024]. Part 4 was uninformative. The guard was designed on the same valid clips that show its gain, and it has no held-out numbers. That is why it is off by default.
+- **For it.** On GSR valid it cuts the worst clip's causal D1b p95 from 27.6 to 0.48 m with seed 4 and from 2.06 to 0.56 m with seed 1. With the other weights there was little to gain: 0.28 to 0.25 m (seed 0), 0.26 to 0.26 m (seed 2), 0.27 to 0.27 m (seed 3) and 0.45 to 0.27 m (G's). At the 85 real cuts of part 3 it changed nothing. The `final` track is the same with it on and off.
+- **Against it.** It failed the acceptance rule written for it: with seed 0, away from the cuts of part 3, D1 p95 (jitter against the truth) on TS-WorldCup rose by 0.012 m [0.003, 0.024]. Part 4 was uninformative. The guard was designed on the same valid clips that show its gain, and it has no held-out numbers. That is why it is off by default.
 - **When to use it.** Where only the causal track is available, as in live use, and a network gives wrong fits on single frames. With the whole video, use `final`.
-- **What it returns.** `HomographyFit.predicted` marks a frame that got the prediction; `fresh` and `matrix` still describe its own fit. It needs the temporal filter, so with `temporal_filter=None` it raises a `ValueError`.
+- **What it returns.** `HomographyFit.predicted` marks a frame that got the prediction; `fresh` and `matrix` still describe its own fit. `smooth_homographies` clears the mark. A third wrong fit in a row resets the filter onto it, guard or not (`reset_after`). It needs the temporal filter, so with `temporal_filter=None` it raises a `ValueError`.
 
 ## Considered options
 

@@ -679,7 +679,7 @@ examples/             one script per functional area
   `1 / rate_hz` s), so a strided run is filtered in physical time. Run it before `track_ball`,
   `join_tracks` and `assign_roles`, which read pitch positions; it logs a
   warning when one of them already ran. `homography_fit` still describes
-  the pass's fit.
+  the pass's fit, with `predicted` cleared.
 * `join_tracks(result, max_gap, max_speed, slack, same_team)`
   (`pipeline/tracks.py`, registered as `join_tracks`) joins tracks into
   player tracks: it links each track end to a later track start at most

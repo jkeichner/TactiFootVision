@@ -387,7 +387,9 @@ def test_the_rejected_fit_guard_changes_the_causal_track_and_not_the_final_one(
         for a, b in zip(off.frames, on.frames, strict=True)
     ]
     assert changed == [i == 10 for i in range(15)]
+    assert [f.homography_fit.predicted for f in on.frames] == changed
     for a, b in zip(
         smooth_homographies(off).frames, smooth_homographies(on).frames, strict=True
     ):
         np.testing.assert_array_equal(a.homography, b.homography)
+        assert a.homography_fit == b.homography_fit  # nothing left marked as predicted
