@@ -1,5 +1,6 @@
 """The built distributions: what goes to PyPI and what stays in the working tree."""
 
+import shutil
 import tarfile
 from pathlib import Path
 
@@ -56,3 +57,15 @@ def test_sdist_leaves_the_working_tree_behind(sdist_members):
 def test_sdist_has_no_symlinks(sdist_members):
     links = [m.name for m in sdist_members if m.issym() or m.islnk()]
     assert links == []
+
+
+def test_a_source_tree_without_git_still_builds(tmp_path, monkeypatch):
+    """A `git archive` or a copy sent to another machine has no tag to read the version from."""
+    for name in ("pyproject.toml", "README.md", "LICENSE"):
+        shutil.copy(ROOT / name, tmp_path)
+    shutil.copytree(
+        ROOT / "src" / "tactifoot_vision", tmp_path / "src" / "tactifoot_vision"
+    )
+    monkeypatch.delenv("SETUPTOOLS_SCM_PRETEND_VERSION", raising=False)
+    monkeypatch.chdir(tmp_path)
+    assert build_sdist(str(tmp_path / "dist")) == "tactifoot_vision-0.0.0.tar.gz"
