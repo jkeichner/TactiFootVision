@@ -1,6 +1,6 @@
 # The football detectors on a clip-grouped split of `football_yolo`
 
-Measured on 22 December 2026. This record replaces the validation figures that earlier versions of notebook 03 showed for two detectors trained on `football_yolo`: YOLO11m 0.452 and RF-DETR base 0.455 mAP50-95. Neither model is the package's example detector (`detector_yolo11l.pt`), which this record does not score.
+Measured on 22 December 2026. This record replaces the validation figures that earlier versions of notebooks 00 and 03 showed for two detectors trained on `football_yolo`: YOLO11m 0.452 and RF-DETR base 0.455 mAP50-95. Neither model is the package's example detector (`detector_yolo11l.pt`), which this record does not score.
 
 **The result in one sentence:** the new split shares no frame and no clip between its parts, but both models were trained on images of all 16 clips, so no figure below says how well they do on a match they have not seen.
 
@@ -26,17 +26,18 @@ print(new.split_leakage().summary())  # 0 shared frames, 0 shared clips
 
 | Part | Images | Source frames | Clips | Images in the old `train` | Images not in it |
 |---|---|---|---|---|---|
-| train | 994 | | 8 | 842 | 152 |
+| train | 994 | 717 | 8 | 842 | 152 |
 | valid | 227 | 80 | 4 | 201 | 26 |
 | test | 231 | 77 | 4 | 216 | 15 |
 
 - `source_clip` reads file names. Three of the eight "clips" in the new `train` are families of numbered images (584 images) whose names do not say which video they come from.
-- The split separates clips, not matches. Clips of the same match, by their names, are in several parts.
-- The labels are the old ones. The export cut 32 of the 30,670 boxes at the image edge, by at most 8 px.
+- The 458 images of the new `valid` and `test` are Roboflow copies of 157 source frames, mostly three per frame.
+- **The split separates clips, not matches.** By their names, the eight clips of `valid` and `test` come from four matches, all of them Lech Poznań's. Two of these matches also have clips in the new `train`, and a third has clips in both `valid` and `test`. One match, with one clip, is in `test` only, unless some of the numbered images show it.
+- `to_yolo` links to the old images, so the old folder has to stay where it is. The labels are the old ones. The export cut 32 of the 30,670 boxes at the image edge, by at most 8 px.
 
 ## Scores
 
-mAP50-95, with mAP50 in brackets. The models are the ones trained on the old split; nothing was retrained.
+mAP50-95, with mAP50 in brackets. The models are the ones trained on the old split; nothing was retrained. The second row repeats the first with today's library versions; the 0.001 between them was not looked into.
 
 | Images scored | Images | Clips | YOLO11m | RF-DETR base |
 |---|---|---|---|---|
@@ -59,16 +60,16 @@ Per class, mAP50-95 on the new `valid` and `test` together:
 | 41 without the old training images | YOLO11m | 0.249 | 0.580 | 0.559 | 0.502 |
 | | RF-DETR base | 0.284 | 0.520 | 0.551 | 0.541 |
 
-The 41 images hold 49 balls and 34 goalkeepers.
+The 41 images hold 49 balls and 34 goalkeepers; the 15 of `test` among them hold 10 and 11.
 
 ## How to read them
 
 - **The new scores are higher because they are mostly training scores,** and because the parts hold other clips. 417 of the 458 images were trained on. The rise from 0.45 to 0.49 is not an improvement.
-- **The rows without training images are not clean either.** Their 41 images come from the old `valid`, which chose the checkpoints, and from clips the models were trained on. Leaving out the 8 images whose source frame was in the old `train` as another copy changes neither score by 0.001.
-- **Eight clips stand behind the largest row, four behind each part.** Over the eight clips, the score of one clip runs from 0.28 to 0.58 for YOLO11m and from 0.31 to 0.61 for RF-DETR base. A difference of a few hundredths between two rows means nothing.
+- **The rows without training images are not clean either.** Their 41 images come from the old `valid`, which chose the checkpoints, and from clips the models were trained on. Eight of the 41 also have another copy of their source frame in the old `train`. Without those eight, mAP50-95 of either model changes by less than 0.001, and YOLO11m's mAP50 falls from 0.807 to 0.787. On the few images of one part the change is larger: RF-DETR base goes from 0.437 to 0.421 mAP50-95 on `test`.
+- **Eight clips from four matches stand behind the largest row, four clips behind each part.** Over the eight clips, the score of one clip runs from 0.28 to 0.58 for YOLO11m and from 0.31 to 0.61 for RF-DETR base. A difference of a few hundredths between two rows means nothing.
 - **On mAP50-95 the two models cannot be ranked.** They differ by at most 0.007 in every row. On mAP50, RF-DETR base is 0.02 to 0.06 ahead in every row, with the same reservations.
 
-An honest score needs both models retrained on the new `train`. That has not been done.
+Retraining both models on the new `train` would give scores on clips they have not seen. It has not been done. Those scores would still come from eight clips and, for all but one of them, from a match that is also in another part, so a score for unseen matches needs footage of other matches.
 
 ## How it was measured
 
