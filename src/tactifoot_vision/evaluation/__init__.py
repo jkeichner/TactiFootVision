@@ -22,7 +22,10 @@ from tactifoot_vision.evaluation.probability import (
     compare_probabilities,
     evaluate_probabilities,
 )
-from tactifoot_vision.evaluation.statsbomb import compare_with_statsbomb
+from tactifoot_vision.evaluation.statsbomb import (
+    compare_with_statsbomb,
+    save_statsbomb_comparison,
+)
 from tactifoot_vision.evaluation.teams import evaluate_teams, evaluate_teams_clips
 from tactifoot_vision.evaluation.tracking import (
     evaluate_tracking,
@@ -82,4 +85,5 @@ __all__ = [
     "evaluate_teams_clips",
     "evaluate_tracking",
     "evaluate_tracking_clips",
+    "save_statsbomb_comparison",
 ]
