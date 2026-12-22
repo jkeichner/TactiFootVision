@@ -868,12 +868,16 @@ writes their tables).
     they arrive by time `T` with a logistic probability of spread
     `intercept_sigma` (0.45 s) around that time to intercept, and take a
     free cell at `control_rate` (4.3 per s). The control is team 0's share
-    once 99 % of the cell is taken, integrated in 0.04 s steps from shortly
-    before the cell's first arrival (at most 20 s, with one warning a call,
-    for a very low `control_rate`). Options are finite. Everyone shares the
-    parameters (goalkeepers too); a cell is contested as if the ball were
-    already there. The defaults are Spearman's, not tuned here. About 0.1 s
-    a frame on 1 m cells with 22 players.
+    of the taken cell. The share still free has a closed form, so each team's
+    share is one Gauss-Legendre sum over time, from shortly before the cell's
+    first arrival until the cell is taken (at most 20 s, with one warning a
+    call if over 1 % is still free, for a very low `control_rate`). The nodes
+    follow from `intercept_sigma` and `control_rate`; the grid is worked in
+    blocks of cells that leave out the players too far away to matter.
+    Options are finite. Everyone shares the parameters (goalkeepers too); a
+    cell is contested as if the ball were already there. The defaults are
+    Spearman's, not tuned here. About 12 ms a frame on 1 m
+    cells with 22 players on an i5-4590T.
 * `shot_geometry(shooter, direction, *, opponents, teammates,
   goalkeeper=None, pitch=None, radius=3.0)` → a dict of one shot's features
   from pitch positions in `pitch` units, `direction` as `attack_direction`
