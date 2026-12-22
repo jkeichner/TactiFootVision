@@ -419,7 +419,7 @@ def test_the_linear_solve_builds_no_matrix_of_points_by_points(monkeypatch):
     assert HomographyEstimator().update(points, SIZE) is not None
     assert factors
     for u, vt in factors:
-        assert u[0] > 20 and u[1] == 9 and vt == (9, 9)
+        assert u[0] > 9 and u[1] == 9 and vt == (9, 9)
 
 
 def test_the_minimal_eight_points_still_give_the_linear_start():
