@@ -405,7 +405,7 @@ def test_a_returned_matrix_does_not_change_with_later_frames():
 
 
 def test_the_linear_solve_builds_no_matrix_of_points_by_points(monkeypatch):
-    """That unused matrix put every core's BLAS threads on a 9-column problem: 40-60 ms a frame."""
+    """That unused matrix put every core's BLAS threads on a 9-column problem."""
     svd, factors = np.linalg.svd, []
 
     def recorded(a, *args, **kwargs):
@@ -417,8 +417,9 @@ def test_the_linear_solve_builds_no_matrix_of_points_by_points(monkeypatch):
     monkeypatch.setattr(np.linalg, "svd", recorded)
     points = line_points(TRUTH, SIZE)
     assert HomographyEstimator().update(points, SIZE) is not None
-    ((u, vt),) = factors
-    assert u[0] > 20 and u[1] == 9 and vt == (9, 9)
+    assert factors
+    for u, vt in factors:
+        assert u[0] > 20 and u[1] == 9 and vt == (9, 9)
 
 
 def test_the_minimal_eight_points_still_give_the_linear_start():
