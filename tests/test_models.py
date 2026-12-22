@@ -1054,12 +1054,13 @@ def test_train_rfdetr_for_one_epoch(
 
 @pytest.mark.model
 def test_yolo_and_rfdetr_score_on_the_same_scale(
-    football, detector_weights, rfdetr_football_weights
+    football, yolo_football_weights, rfdetr_football_weights
 ):
-    # Measured on the fixture's 20 validation images: the RF-DETR base
-    # checkpoint mAP50 0.88.
+    # Both were trained on this dataset. mAP50 on the fixture's 20 validation
+    # images: YOLO11m (sha256 7183d342...) 0.84 with supervision 0.25's metric
+    # and 0.85 with 0.34's, RF-DETR base (2ea64dec...) 0.88 and 0.89.
     models = [
-        tv.load_model("yolo", detector_weights),
+        tv.load_model("yolo", yolo_football_weights),
         tv.load_model("rfdetr", rfdetr_football_weights),
     ]
     for model in models:

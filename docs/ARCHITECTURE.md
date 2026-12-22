@@ -444,6 +444,9 @@ examples/             one script per functional area
   per-class table `per_class`, via `supervision.metrics`). Same numbers for
   every backend, so YOLO and RF-DETR compare fairly (scores on a clip-grouped
   split and their limits: `docs/research/football-yolo-clean-split.md`).
+  Since supervision 0.34 the mAP is COCO's. Version 0.25, used until December
+  2026, gave the same detections a little less: 0.002 to 0.013 mAP50-95 in our
+  measurements. Compare only scores from the same version.
   A `lines` model has no dataset metric (`evaluate` says so): `evaluate_lines(model, clips,
   smooth=True, estimator=None, independent_frames=False)` runs it and a
   `HomographyEstimator` over labelled clips (then `smooth_homographies` when

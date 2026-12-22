@@ -57,6 +57,15 @@ def rfdetr_sample_weights() -> Path:
 
 
 @pytest.fixture(scope="session")
+def yolo_football_weights() -> Path:
+    """YOLO11m trained on football_yolo, the YOLO to compare RF-DETR with."""
+    path = MODELS_DIR / "yolo11m_football.pt"
+    if not path.is_file():
+        pytest.skip(f"no football YOLO11m checkpoint at {path}")
+    return path
+
+
+@pytest.fixture(scope="session")
 def rfdetr_football_weights() -> Path:
     """RF-DETR base fine-tuned on football_yolo, accurate enough to score."""
     path = MODELS_DIR / "rfdetr_football.pth"
