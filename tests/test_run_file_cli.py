@@ -722,6 +722,110 @@ def test_cli_evaluate_end_to_end(tmp_path, monkeypatch, capsys):
     assert json.loads(capsys.readouterr().out)["map50"] == pytest.approx(1.0)
 
 
+def _statsbomb_folder(path, second=1):
+    """One event of period 1: a player at (10, 20) and a goalkeeper at (110, 40)."""
+    path.mkdir()
+    event = {"id": "e1", "period": 1, "timestamp": f"00:00:0{second}.000"}
+    event |= {"minute": 0, "second": second}
+    people = [
+        {"teammate": True, "actor": True, "keeper": False, "location": [10.0, 20.0]},
+        {"teammate": False, "actor": False, "keeper": True, "location": [110.0, 40.0]},
+    ]
+    frame = {"event_uuid": "e1", "visible_area": [0, 0, 120, 0, 120, 80]}
+    (path / "m_events.json").write_text(json.dumps([event]))
+    (path / "m_360.json").write_text(json.dumps([frame | {"freeze_frame": people}]))
+    return path
+
+
+def _run_folder(path):
+    """A run folder with players at (13, 24) and (110, 41) in second 1 of period 1."""
+    path.mkdir()
+    pd.DataFrame(
+        {
+            "frame_id": 25,
+            "period": 1,
+            "timestamp_seconds": 1.0,
+            "minute": 0,
+            "second": 1,
+            "player_id": [7, 8],
+            "type": "player",
+            "location": ["[13.0, 24.0]", "[110.0, 41.0]"],
+        }
+    ).to_csv(path / "freeze_frames.csv", index=False)
+    return path
+
+
+@pytest.mark.parametrize("source", [".", "freeze_frames.csv"])
+def test_cli_compare_statsbomb_end_to_end(tmp_path, capsys, source):
+    run = _run_folder(tmp_path / "run") / source
+    statsbomb = _statsbomb_folder(tmp_path / "statsbomb")
+    out = tmp_path / "new" / "out"
+    args = ["compare-statsbomb", str(run), "--statsbomb", str(statsbomb)]
+    assert main([*args, "--output-dir", str(out)]) == 0
+    table = pd.read_csv(out / "statsbomb_comparison.csv")
+    assert table["detected_player_id"].tolist() == [7, 8]
+    assert table["euclidean_distance"].tolist() == pytest.approx([5.0, 1.0])
+    assert cv2.imread(str(out / "statsbomb_distances.png")) is not None
+    assert "Matched 2 of 2 StatsBomb objects, median distance 3.00" in (
+        capsys.readouterr().out
+    )
+
+
+def test_every_statsbomb_comparison_parameter_has_a_flag(capsys):
+    with pytest.raises(SystemExit):
+        main(["compare-statsbomb", "--help"])
+    out = capsys.readouterr().out
+    compare = dict(inspect.signature(tv.evaluation.compare_with_statsbomb).parameters)
+    save = inspect.signature(tv.evaluation.save_statsbomb_comparison).parameters
+    del compare["freeze_frames"], compare["statsbomb"]
+    assert compare
+    for name, parameter in compare.items():
+        assert save[name].default == parameter.default
+    for name in set(save) - {"run", "statsbomb", "out_dir"}:
+        assert f"--{name.replace('_', '-')}" in out
+
+
+def test_cli_compare_statsbomb_saves_a_comparison_without_a_match(tmp_path, capsys):
+    # The second is shared but holds only referees: a result, not an error.
+    run = _run_folder(tmp_path / "run")
+    table = pd.read_csv(run / "freeze_frames.csv").assign(type="referee")
+    table.to_csv(run / "freeze_frames.csv", index=False)
+    args = ["compare-statsbomb", str(run), "--output-dir", str(tmp_path / "out")]
+    args += ["--statsbomb", str(_statsbomb_folder(tmp_path / "statsbomb"))]
+    assert main(args) == 0
+    saved = pd.read_csv(tmp_path / "out" / "statsbomb_comparison.csv")
+    assert len(saved) == 2 and saved["euclidean_distance"].isna().all()
+    assert (tmp_path / "out" / "statsbomb_distances.png").is_file()
+    assert "Matched 0 of 2" in capsys.readouterr().out
+
+
+def test_cli_compare_statsbomb_reports_errors_in_one_line(tmp_path, capsys):
+    run = _run_folder(tmp_path / "run")
+    statsbomb = _statsbomb_folder(tmp_path / "statsbomb")
+    out = tmp_path / "out"
+
+    def error(run, statsbomb, *extra):
+        args = ["--log-level", "ERROR", "compare-statsbomb", str(run)]
+        args += ["--statsbomb", str(statsbomb), "--output-dir", str(out)]
+        assert main([*args, *extra]) == 1
+        assert not out.exists()
+        return _one_line_error(capsys)
+
+    assert "missing" in error(tmp_path / "missing", statsbomb)
+    assert "missing" in error(run, tmp_path / "missing")
+    assert (
+        "statsbomb has no object with a location in period 2 (periods in the data: 1)"
+        in error(run, statsbomb, "--period", "2")
+    )
+    later = _statsbomb_folder(tmp_path / "later", second=5)
+    assert "share no second of period 1" in error(run, later)
+    table = pd.read_csv(run / "freeze_frames.csv").assign(period=2)
+    table.to_csv(run / "freeze_frames.csv", index=False)
+    assert "freeze_frames.csv has no rows in period 1 (periods in the data: 2)" in (
+        error(run, statsbomb)
+    )
+
+
 def test_cli_info(capsys):
     assert main(["info"]) == 0
     out = capsys.readouterr().out
