@@ -259,14 +259,14 @@ def test_the_estimator_keeps_nothing_per_frame():
         estimator.update(points, SIZE)
     tracemalloc.start()
     before = tracemalloc.take_snapshot()
-    for _ in range(300):
+    for _ in range(100):
         estimator.update(points, SIZE)
     grown = sum(
         s.size_diff for s in tracemalloc.take_snapshot().compare_to(before, "filename")
     )
     tracemalloc.stop()
     assert estimator._filter.records == []
-    assert grown < 200_000  # 300 frames of RTS history would hold about 2 MB
+    assert grown < 66_000  # measured: 18 kB, and 116 kB with the RTS history kept
 
 
 def test_the_frame_rate_sets_the_filter_s_time_step():
