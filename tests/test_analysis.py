@@ -456,6 +456,91 @@ def test_pitch_control_warns_when_cells_are_still_free_after_20_s(caplog):
     assert not caplog.text
 
 
+def _stepped_pitch_control(teams, grid, sigma, rate):
+    """Pitch control of standing ``teams`` by fine steps, exact in the hazards."""
+    x, y = np.meshgrid(grid.x, grid.y)
+    arrivals = np.array([
+        [0.7 + np.hypot(x - px, y - py) / 5 for px, py in team] for team in teams
+    ])  # fmt: skip
+    arrivals -= arrivals.min(axis=(0, 1))
+    slope = np.pi / np.sqrt(3) / max(sigma, 1e-9)
+    step = min(0.01, 0.05 / rate)
+    taken, free, before = np.zeros((2, *x.shape)), np.ones(x.shape), None
+    for time in np.arange(0, 20 + step / 2, step) - 4 * sigma:
+        hazard = np.logaddexp(0, slope * (time - arrivals)).sum(axis=1) * rate / slope
+        if before is not None:
+            gained = hazard - before
+            both = gained.sum(axis=0)
+            kept = free * np.exp(-both)
+            taken += (free - kept) * gained / np.maximum(both, 1e-300)
+            free = kept
+        before = hazard
+        if free.max() < 1e-6:
+            break
+    return taken[0] / taken.sum(axis=0)
+
+
+@pytest.mark.parametrize(
+    ("sigma", "rate", "stepping_error"),
+    # The last column is the largest error of the 0.04 s steps used before.
+    [
+        (0.45, 4.3, 0.0020),
+        (0.0, 4.3, 0.0250),
+        (0.0, 0.3, 0.0043),
+        (0.0, 50.0, 0.2172),
+        (0.02, 4.3, 0.0046),
+        (0.1, 1.0, 0.0057),
+        (0.45, 0.3, 0.0041),
+        (0.45, 50.0, 0.0001),
+        (2.0, 1.0, 0.0035),
+        (2.0, 50.0, 0.00006),
+    ],
+)
+def test_pitch_control_is_closer_to_the_integral_than_time_steps(
+    sigma, rate, stepping_error
+):
+    rng = np.random.default_rng(5)
+    errors = []
+    for _ in range(3):
+        teams = rng.uniform(0, [105, 68], (2, 11, 2))
+        grid = tv.analysis.space_control(
+            _placed([[(team, *xy) for team in (0, 1) for xy in teams[team]]]),
+            cell_size=10,
+            model="pitch_control",
+            intercept_sigma=sigma,
+            control_rate=rate,
+        )
+        errors.append(grid.control - _stepped_pitch_control(teams, grid, sigma, rate))
+    assert np.abs(errors).max() < stepping_error
+
+
+@pytest.mark.parametrize("sigma", [0.0, 0.45, 2.0])
+def test_pitch_control_is_symmetric(sigma):
+    teams = np.random.default_rng(6).uniform(0, [105, 68], (2, 11, 2))
+    mirrored = [105, 0] + teams[::-1] * [-1, 1]
+    control, mirror = (
+        tv.analysis.space_control(
+            _placed([[(team, *xy) for team in (0, 1) for xy in people[team]]]),
+            model="pitch_control",
+            intercept_sigma=sigma,
+        ).control
+        for people in (teams, mirrored)
+    )
+    np.testing.assert_allclose(mirror[:, ::-1], 1 - control, atol=1e-4)
+
+
+@pytest.mark.filterwarnings("error")
+@pytest.mark.parametrize("sigma", [0.0, 1e-6, 0.45, 100.0])
+@pytest.mark.parametrize("rate", [1e-3, 4.3, 1e6])
+def test_pitch_control_does_not_overflow(sigma, rate):
+    result = _placed([[(0, 30.0, 34.0), (0, 1e5, 34.0), (1, 75.0, 34.0)]])
+    control = tv.analysis.space_control(
+        result, model="pitch_control", intercept_sigma=sigma, control_rate=rate
+    ).control
+    assert ((control >= 0) & (control <= 1)).all()
+    assert control[34, 30] > 0.5 > control[34, 75]
+
+
 def test_pitch_control_reads_velocities_near_the_selected_frames_only():
     # Team 0's player runs at 5 m/s towards x = 60 in frames 20 to 24; long
     # before, the tracks are elsewhere. Frame 24 alone gives the same grid as

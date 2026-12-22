@@ -2,6 +2,7 @@
 
 import logging
 from dataclasses import dataclass, fields
+from functools import lru_cache
 
 import numpy as np
 
@@ -13,12 +14,19 @@ from tactifoot_vision.pitch.pitch import SoccerPitch
 
 logger = logging.getLogger(__name__)
 
-# Pitch control's integration over time
-_DT = 0.04  # seconds a step
+# Pitch control's integral over time
 _START = -4  # intercept_sigmas before the cell's first arrival
-_MAX_STEPS = 500  # 20 s
-_UNCONTROLLED = 0.01  # share of every cell left free when it stops
-_EPS = 1e-9
+_LIMIT = 20.0  # seconds
+_LEFT = 1e-3  # share of a cell left free at which its integral may end
+_UNCONTROLLED = 0.01  # share of a cell left free at the limit that is worth a warning
+_SPACING = 0.55  # intercept_sigmas between nodes
+_MIN_NODES = 12
+_NEGLIGIBLE = 10  # logits: a player e^-10 as likely to be there is left out
+_WINDOW = 40  # logits of time integrated together
+_SURE = 17  # logits: a player this long there is there for certain, to float32
+_BLOCK = 20  # cells a side: few enough to share their players and fit the cache
+
+_leggauss = lru_cache(maxsize=8)(np.polynomial.legendre.leggauss)
 
 Team = tuple[np.ndarray, np.ndarray]  # players' positions (m) and velocities (m/s)
 
@@ -94,8 +102,8 @@ def space_control(
     ``tti``. They reach the cell by time ``T`` with the probability
     ``1 / (1 + exp(-pi / sqrt(3) / intercept_sigma * (T - tti)))`` and, once
     there, take control at ``control_rate`` per second while the cell is
-    free. The control is team 0's share of the cell once 99 % of it is taken
-    (or after 20 s, with one warning a call). With no ball, every cell is
+    free. The control is team 0's share of the cell once it is taken (or
+    after 20 s, with one warning a call if over 1 % of a cell is still free). With no ball, every cell is
     contested as if the ball were there from the start, whatever the travel
     time of a pass; all players, goalkeepers too, share one reaction time,
     one top speed and one control rate, reach top speed at once and turn
@@ -180,7 +188,7 @@ def space_control(
             "Pitch control stopped after %g s with up to %.0f%% of a cell free; "
             "the control is the teams' share of what was taken (control_rate=%g "
             "is low)",
-            _MAX_STEPS * _DT, 100 * free, options.get("control_rate"),
+            _LIMIT, 100 * free, options.get("control_rate"),
         )  # fmt: skip
     return SpaceControl(total / counted, pitch)
 
@@ -227,39 +235,86 @@ class _PitchControl:
     def control(self, cells: np.ndarray, teams: list[Team]) -> tuple[np.ndarray, float]:
         """Team 0's control of each cell (``cells``: (rows, columns, 2) metres).
 
-        With the largest share of a cell left free when the integration
-        stopped, at least ``_UNCONTROLLED`` only after ``_MAX_STEPS``.
+        With the largest share of a cell left free when the integral stopped,
+        at least ``_UNCONTROLLED`` only at ``_LIMIT``.
+
+        A player there with probability ``p = sigmoid(slope * (t - arrival))``
+        takes control at ``control_rate * p``. That integrates to a softplus,
+        so the share still free at ``t`` is a product over the players,
+        ``prod((1 + exp(slope * (t - arrival))) ** -(control_rate / slope))``,
+        and each team's share is one Gauss-Legendre sum over ``t``.
         """
-        shape = cells.shape[:2]
-        arrivals = [
+        # Arrivals sharper than the nodes can tell apart are widened to
+        # `finest`, well below the time a player needs to take the cell.
+        finest = np.clip(0.1 / self.control_rate, 1e-6, 0.02)
+        sigma = max(self.intercept_sigma, finest)
+        slope = float(np.pi / np.sqrt(3) / sigma)
+        # Above 1e4 the cell is gone as soon as the integral starts.
+        power = min(self.control_rate / slope, 1e4)
+
+        # Time is in logits (slope * t) from the cell's first arrival. It starts
+        # where that player could arrive: with no ball, earlier times add
+        # nothing but the sigmoid's far tail. It ends where that player alone
+        # leaves _LEFT of the cell, or at the limit.
+        start = slope * _START * sigma
+        taken = np.log1p(np.exp(start)) - np.log(_LEFT) / power
+        end = min(
+            taken + np.log(-np.expm1(-taken)),  # softplus(end) = taken
+            start + slope * _LIMIT,
+        )
+        spacing = slope * max(_SPACING * sigma, 2 * finest)
+        nodes, weights = _leggauss(
+            max(_MIN_NODES, int(np.ceil((end - start) / spacing)))
+        )
+        # The start and the end only measure the free share: no weight.
+        times = np.r_[start, start + (end - start) * (nodes + 1) / 2, end]
+        weights = np.r_[0, weights, 0][:, None]
+        windows = np.array_split(
+            np.arange(len(times)), int(np.ceil((end - start) / _WINDOW))
+        )
+
+        arrivals = np.concatenate([
             self._intercept_times(cells.reshape(-1, 2), *team) for team in teams
-        ]
-        # Time runs from where the cell's first player could arrive: with no
-        # ball, earlier times add nothing but the sigmoid's far tail.
-        first = np.minimum(*(times.min(axis=0) for times in arrivals))
-        arrivals = [(times - first).astype(np.float32) for times in arrivals]
-        slope = float(np.pi / np.sqrt(3) / max(self.intercept_sigma, _EPS))
-        taken, free = np.zeros((2, first.size)), np.ones(first.size)
-        for step in range(_MAX_STEPS):
-            if free.max() < _UNCONTROLLED:
-                break
-            time = _START * self.intercept_sigma + (step + 0.5) * _DT
-            rates = np.stack([
-                self.control_rate * _sigmoid(slope * (time - times)).sum(axis=0)
-                for times in arrivals
-            ])  # fmt: skip
-            # The free share decays at the summed rate over the step, split
-            # between the teams in proportion to their rates (the exact step
-            # for constant rates, so no share overshoots however many arrive).
-            rate = rates.sum(axis=0)
-            gained = free * -np.expm1(-rate * _DT)
-            taken += gained * np.divide(
-                rates, rate, out=np.full_like(rates, 0.5), where=rate > 0
-            )
-            free -= gained
-        both = taken[0] + taken[1]
-        control = np.divide(taken[0], both, out=np.full_like(both, 0.5), where=both > 0)
-        return control.reshape(shape), float(free.max())
+        ])  # fmt: skip
+        arrivals = (slope * (arrivals - arrivals.min(axis=0))).astype(np.float32)
+        arrivals = arrivals.reshape(-1, *cells.shape[:2])
+        control, left = np.empty(cells.shape[:2]), 0.0
+        for row in range(0, control.shape[0], _BLOCK):
+            for column in range(0, control.shape[1], _BLOCK):
+                block = np.s_[row : row + _BLOCK, column : column + _BLOCK]
+                arrival = arrivals[:, *block].reshape(len(arrivals), -1)
+                earliest = arrival.min(axis=1)
+                shares, at_start = np.zeros((2, arrival.shape[1])), None
+                for window in windows:
+                    time = times[window]
+                    reach = min(time[-1] + _NEGLIGIBLE, end + _NEGLIGIBLE / 2)
+                    near = earliest < max(reach, _NEGLIGIBLE)
+                    split = np.count_nonzero(near[: len(teams[0][0])])
+                    # Whoever arrived _SURE before the window is there for
+                    # certain, which keeps the exponentials in range.
+                    sure = np.float32(time[0] - _SURE)
+                    late = np.maximum(arrival[near], sure)
+                    odds = (
+                        np.exp(time - sure).astype(np.float32)[:, None]
+                        * np.exp(sure - late)[:, None]
+                    )  # (players, times, cells)
+                    total = 1 + odds
+                    there = np.divide(odds, total, out=odds)
+                    hazard = np.log(total, out=total).sum(axis=0)
+                    hazard += (late - arrival[near]).sum(axis=0)
+                    if at_start is None:
+                        at_start = hazard[0]
+                    free = np.exp(power * (at_start - hazard).astype(float))
+                    share = free * weights[window]
+                    for team, players in enumerate((there[:split], there[split:])):
+                        shares[team] += (players.sum(axis=0) * share).sum(axis=0)
+                    if free[-1].max() < _LEFT / 100:
+                        break  # nothing to gain from later windows
+                left = max(left, free[-1].max())
+                control[block] = (shares[0] / shares.sum(axis=0)).reshape(
+                    control[block].shape
+                )
+        return control, float(left)
 
     def _intercept_times(
         self, cells: np.ndarray, xy: np.ndarray, velocity: np.ndarray
@@ -268,9 +323,11 @@ class _PitchControl:
 
         A (players, N) array of seconds.
         """
-        turn = xy + velocity * self.reaction_time
-        distance = np.hypot(
-            cells[:, 0] - turn[:, 0, None], cells[:, 1] - turn[:, 1, None]
+        cells = cells.astype(np.float32)
+        turn = (xy + velocity * self.reaction_time).astype(np.float32)
+        distance = np.sqrt(  # several times faster than np.hypot
+            (cells[:, 0] - turn[:, 0, None]) ** 2
+            + (cells[:, 1] - turn[:, 1, None]) ** 2
         )
         return self.reaction_time + distance / self.max_speed
 
