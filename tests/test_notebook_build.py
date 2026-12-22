@@ -234,7 +234,7 @@ def test_a_notebook_tells_where_the_token_steps_are(build, name):
         assert f"]({overview.colab_url})" in title or "00_overview.ipynb)" in title
 
 
-def test_the_colab_links_open_each_notebook_at_one_release():
+def test_the_colab_links_open_each_notebook_at_one_release(build):
     # `master` may use API newer than the package the first cell installs, so
     # the badge opens the notebook as it was at a release (never an rc).
     import common

@@ -65,7 +65,13 @@ def test_bytetrack_empty_output_keeps_data_keys():
 
 @pytest.mark.parametrize(
     ("frame_rate", "fps", "buffer", "longest_gap"),
-    [(None, 25, 30, 26), (None, 60, 30, 61), (30, 60, 30, 31), (None, 25, 1, 2)],
+    [
+        (None, 25, 30, 26),
+        (None, 60, 30, 61),
+        (30, 60, 30, 31),
+        (None, 25, 1, 2),
+        (0.4, None, 90, 4),
+    ],
 )
 def test_bytetrack_keeps_a_lost_track_for_the_buffer(
     frame_rate, fps, buffer, longest_gap
