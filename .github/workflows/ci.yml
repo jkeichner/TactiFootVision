@@ -37,8 +37,9 @@ jobs:
       - uses: astral-sh/setup-uv@v6
         with:
           enable-cache: true
-      - run: uv sync --locked
-      - run: uv run pytest -q
+      # Compiled once here, or each pytest worker compiles torch and the rest on import.
+      - run: uv sync --locked --compile-bytecode
+      - run: uv run pytest -q -n 4 --dist worksteal --durations=10  # the runner has 4 cores
 
   build:
     name: build and twine check
@@ -75,7 +76,7 @@ jobs:
       - run: >-
           .venv-colab/bin/python -m pip install -q --disable-pip-version-check
           --index-url https://download.pytorch.org/whl/cpu --extra-index-url https://pypi.org/simple
-          -c tests/colab-constraints.txt "$(echo dist/*.whl)[rfdetr]" pytest nbclient nbformat ipykernel hatchling hatch-vcs
+          -c tests/colab-constraints.txt "$(echo dist/*.whl)[rfdetr]" pytest pytest-xdist nbclient nbformat ipykernel hatchling hatch-vcs
       - name: no Colab version downgraded; the package, the team embedder and RF-DETR import
         run: |
           .venv-colab/bin/python - <<'PY'
@@ -99,4 +100,4 @@ jobs:
           print("tactifoot-vision", tv.__version__, "imports; Pipeline:", tv.Pipeline.__name__)
           PY
       - run: .venv-colab/bin/tactifoot info
-      - run: .venv-colab/bin/python -m pytest -q -p no:cacheprovider tests
+      - run: .venv-colab/bin/python -m pytest -q -n 4 --dist worksteal -p no:cacheprovider tests

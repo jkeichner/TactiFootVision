@@ -177,6 +177,21 @@ def test_output_is_deterministic_for_a_seed(tmp_path):
     assert not np.array_equal(first, plain)
 
 
+def test_noise_has_the_asked_spread_and_changes_from_frame_to_frame(tmp_path):
+    def render(name, **options):
+        pattern = tmp_path / name / "%06d.png"  # lossless
+        clip = synthetic_pitch_clip(pattern, [_camera()] * 3, FRAME, **options)
+        return np.stack(_frames(clip)).astype(int)
+
+    noise = render("noisy", noise=6, seed=1) - render("plain")
+
+    assert abs(noise.mean()) < 0.1
+    assert noise.std() == pytest.approx(6, rel=0.03)
+    # a static camera repeats the view, not the noise on it
+    for a, b in ((0, 1), (1, 2), (0, 2)):
+        assert abs(np.corrcoef(noise[a].ravel(), noise[b].ravel())[0, 1]) < 0.02
+
+
 def test_occluders_hide_part_of_the_pitch(tmp_path):
     camera = _camera()
     plain = synthetic_pitch_clip(tmp_path / "plain.mp4", [camera], FRAME)
