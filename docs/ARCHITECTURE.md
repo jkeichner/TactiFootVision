@@ -438,8 +438,9 @@ examples/             one script per functional area
 * `evaluate(model, dataset, split="valid")` dispatches on `model.task`:
   `evaluate_detector` → `DetectionMetrics` (mAP50-95, mAP50, mAP75 and the
   per-class table `per_class`, via `supervision.metrics`). Same numbers for
-  every backend, so YOLO and RF-DETR compare fairly. A `lines` model has
-  no dataset metric (`evaluate` says so): `evaluate_lines(model, clips,
+  every backend, so YOLO and RF-DETR compare fairly (scores on a clip-grouped
+  split and their limits: `docs/research/football-yolo-clean-split.md`).
+  A `lines` model has no dataset metric (`evaluate` says so): `evaluate_lines(model, clips,
   smooth=True, estimator=None, independent_frames=False)` runs it and a
   `HomographyEstimator` over labelled clips (then `smooth_homographies` when
   `smooth=True` and `independent_frames=False`; with `independent_frames=True`
