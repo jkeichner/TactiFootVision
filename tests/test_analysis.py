@@ -528,7 +528,7 @@ def test_pitch_control_is_symmetric(sigma):
         ).control
         for people in (teams, mirrored)
     )
-    np.testing.assert_allclose(mirror[:, ::-1], 1 - control, atol=1e-4)
+    np.testing.assert_allclose(mirror[:, ::-1], 1 - control, atol=5e-5)
 
 
 @pytest.mark.filterwarnings("error")

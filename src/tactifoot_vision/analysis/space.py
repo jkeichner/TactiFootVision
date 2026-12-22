@@ -107,8 +107,8 @@ def space_control(
     With no ball, every cell is contested as if the ball were there from the
     start, whatever the travel time of a pass; all players, goalkeepers too,
     share one reaction time, one top speed and one control rate, reach top
-    speed at once and turn without slowing. The defaults are Spearman's and were not tuned on this
-    package's data.
+    speed at once and turn without slowing. The defaults are Spearman's and
+    were not tuned on this package's data.
 
     * ``reaction_time`` (0.7 s): time a player keeps their velocity before
       changing course.
@@ -235,8 +235,8 @@ class _PitchControl:
     def control(self, cells: np.ndarray, teams: list[Team]) -> tuple[np.ndarray, float]:
         """Team 0's control of each cell (``cells``: (rows, columns, 2) metres).
 
-        With the largest share of a cell left free when the integral stopped,
-        at least ``_UNCONTROLLED`` only at ``_LIMIT``.
+        With the largest share of a cell left free at ``_LIMIT``, or 0 when
+        the cells are taken before it.
 
         A player there with probability ``p = sigmoid(slope * (t - arrival))``
         takes control at ``control_rate * p``. That integrates to a softplus,
@@ -277,7 +277,8 @@ class _PitchControl:
         arrivals = (slope * (arrivals - arrivals.min(axis=0))).astype(np.float32)
         left = 0.0
         if at_limit:
-            hazard = np.logaddexp(0, end - arrivals) - np.logaddexp(0, start - arrivals)
+            exact = arrivals.astype(float)
+            hazard = np.logaddexp(0, end - exact) - np.logaddexp(0, start - exact)
             left = np.exp(-self.control_rate / slope * hazard.sum(axis=0)).max()
         arrivals = arrivals.reshape(-1, *cells.shape[:2])
         control = np.empty(cells.shape[:2])
