@@ -386,12 +386,16 @@ examples/             one script per functional area
   without a manifest, is refused. Loader workers start with `spawn` (a
   forked worker can deadlock in OpenCV once the parent used its threads).
   `TrainResult.metrics` holds `loss` and `valid_loss`.
-* `rfdetr`: RF-DETR (`size` option: nano/small/medium/base/large); training
-  exports with `to_coco`; class names come from the checkpoint.
+* `rfdetr`: RF-DETR (`size` option: nano/small/medium/base/large, and
+  `large-legacy`, which was `large` before rfdetr 1.4); training exports with
+  `to_coco`; class names come from the checkpoint. Checkpoints of rfdetr 1.3
+  load and give the same boxes, now clipped to the image. Training keeps
+  rfdetr 1.3's defaults where later releases changed them
+  (`grad_accum_steps=4`, the best epoch of the regular and the EMA weights).
 * `Model.train` picks the run folder (`output_dir/name`, then `name2`, ... unless
   `exist_ok=True`) and hands it to the backend, which exports the dataset into it.
   An `exist_ok=True` re-run deletes the previous run's `results.csv` /
-  `log.txt` first, so history and metrics describe that run only.
+  `metrics.csv` first, so history and metrics describe that run only.
 * `TrainConfig.progress` (default on) replaces Ultralytics' console log, sized
   for a terminal and unreadable in a notebook cell, with one `tqdm.auto` bar
   over every batch of the run: epoch, training loss, and the validation mAP50
@@ -516,7 +520,8 @@ examples/             one script per functional area
 
 ### Inference (`tv.tracking`, `tv.teams`, `tv.pipeline`)
 
-* `ByteTrackTracker` (supervision ByteTrack), `SAM2Tracker` (segment-anything-2-real-time
+* `ByteTrackTracker` (ByteTrack as supervision had it until 0.31, run by the
+  `trackers` package's `BoTSORTTracker` without camera motion compensation), `SAM2Tracker` (segment-anything-2-real-time
   camera predictor with detector-driven re-seeding of new objects). Detections
   overlapping a tracked box never become new tracks; a track whose mask is
   empty on a re-seed frame loses its id.

@@ -1,7 +1,6 @@
 """Model backends: registry, class-name mapping, output conversion and (with -m model) real weights."""
 
 import inspect
-import json
 import logging
 import subprocess
 import sys
@@ -26,8 +25,10 @@ from tactifoot_vision.models import (
 )
 from tactifoot_vision.models import ultralytics as ultralytics_backend
 from tactifoot_vision.models.rfdetr import (
+    _check_architecture,
     _check_train_options,
     _final_metrics,
+    _infer_size,
     _label_names,
     _read_log,
     _rfdetr_device,
@@ -92,6 +93,76 @@ def test_rfdetr_labels_given_as_mapping():
     assert _label_names({"class_names": {"3": "ball"}}, COCO) == {3: "ball"}
 
 
+NANO = {
+    "encoder": "dinov2_windowed_small",
+    "hidden_dim": 256,
+    "dec_layers": 2,
+    "patch_size": 16,
+    "out_feature_indexes": [3, 6, 9, 12],
+    "projector_scale": ["P4"],
+    "resolution": 384,
+}
+MEDIUM = NANO | {"dec_layers": 4, "resolution": 576}
+LARGE_LEGACY = NANO | {
+    "encoder": "dinov2_windowed_base",
+    "hidden_dim": 384,
+    "dec_layers": 3,
+    "patch_size": 14,
+    "out_feature_indexes": [2, 5, 8, 11],
+    "projector_scale": ["P3", "P5"],
+    "resolution": 560,
+}
+
+
+@pytest.mark.parametrize(
+    ("args", "size"),
+    [
+        (NANO, "nano"),
+        (MEDIUM, "medium"),
+        # Large is medium at a higher resolution; new checkpoints name their class.
+        (MEDIUM | {"resolution": 704}, "large"),
+        (MEDIUM | {"resolution": 640, "model_name": "RFDETRLarge"}, "large"),
+        (MEDIUM | {"resolution": 704, "model_name": "RFDETRMedium"}, "medium"),
+        (LARGE_LEGACY, "large-legacy"),
+    ],
+)
+def test_rfdetr_size_is_read_from_the_checkpoint(args, size):
+    pytest.importorskip("rfdetr")
+    assert _infer_size(args, "mine.pth") == size
+
+
+def test_rfdetr_old_large_checkpoint_as_large_names_the_right_size():
+    pytest.importorskip("rfdetr")
+    with pytest.raises(ValueError, match="pass size='large-legacy'"):
+        _check_architecture(LARGE_LEGACY, "large", Path("mine.pth"))
+
+
+@pytest.mark.parametrize("layout", ["rfdetr 1.3", "rfdetr 1.13"])
+def test_rfdetr_loads_a_checkpoint_named_without_a_folder(
+    layout, tmp_path, monkeypatch
+):
+    """rfdetr would look for a bare name in its own cache. Its checkpoints held
+    everything in ``args`` once; now the architecture is in ``model_config``."""
+    rfdetr = pytest.importorskip("rfdetr")
+    import torch
+
+    built = {}
+    monkeypatch.setattr(rfdetr, "RFDETRNano", lambda **options: built.update(options))
+    trained = {"class_names": ["ball", "player"]}
+    model = NANO | {"num_classes": 2, "resolution": 448}
+    torch.save(
+        {"args": SimpleNamespace(**trained, **model)}
+        if layout == "rfdetr 1.3"
+        else {"args": trained, "model_config": model, "model_name": "RFDETRNano"},
+        tmp_path / "mine.pth",
+    )
+    monkeypatch.chdir(tmp_path)
+    detector = RFDETRDetector("mine.pth", device="cpu")
+    assert built["pretrain_weights"] == str(tmp_path / "mine.pth")
+    assert built["resolution"] == 448
+    assert (detector.size, detector.class_names) == ("nano", ["ball", "player"])
+
+
 def test_rfdetr_device_names():
     assert _rfdetr_device("cuda:0") == "cuda"
     assert _rfdetr_device("cpu") == "cpu"
@@ -130,42 +201,39 @@ def test_ultralytics_metrics_use_the_shared_keys():
 
 
 # ------------------------------------------------------------ RF-DETR history
-def _coco_stats(map50_95: float) -> list[float]:
-    # pycocotools order: AP, AP50, AP75, then 9 size/recall entries
-    return [map50_95, map50_95 + 0.2, map50_95 + 0.1] + [0.0] * 9
-
-
-def _log_line(epoch: int, regular: float, ema: float) -> str:
-    return json.dumps(
-        {
-            "epoch": epoch,
-            "train_loss": 1.0 / (epoch + 1),
-            "test_coco_eval_bbox": _coco_stats(regular),
-            "ema_test_coco_eval_bbox": _coco_stats(ema),
-            "test_results_json": {"class_map": []},
-            "train_epoch_time": "0:00:05",
-        }
-    )
+def _write_log(path: Path, *epochs: tuple[float, float]) -> None:
+    """RF-DETR's ``metrics.csv``: validation and training of an epoch on separate
+    lines, and one more for the test after the last epoch."""
+    names = ["mAP_50_95", "mAP_50", "mAP_75"]
+    scores = [f"val/{n}" for n in names] + [f"val/ema_{n}" for n in names]
+    rows = [",".join(["epoch", "step", "train/loss", *scores, "test/mAP_50_95"])]
+    for epoch, (regular, ema) in enumerate(epochs):
+        values = [round(m + d, 3) for m in (regular, ema) for d in (0, 0.2, 0.1)]
+        rows.append(",".join(map(str, [epoch, 4, "", *values, ""])))
+        rows.append(f"{epoch},4,{1 / (epoch + 1)}" + "," * 7)
+    rows.append(f"{len(epochs)},4" + "," * 8 + "0.9")
+    path.write_text("\n".join(rows) + "\n")
 
 
 def test_rfdetr_log_becomes_history_and_best_metrics(tmp_path):
-    log = tmp_path / "log.txt"
-    log.write_text("\n".join([_log_line(0, 0.3, 0.2), _log_line(1, 0.4, 0.5)]) + "\n")
+    log = tmp_path / "metrics.csv"
+    _write_log(log, (0.3, 0.2), (0.4, 0.5))
     history = _read_log(log)
     assert list(history["epoch"]) == [1, 2]  # 1-based like Ultralytics
-    assert {"test_map50_95", "test_map50", "ema_test_map75", "train_loss"} <= set(
-        history
-    )
-    assert "test_results_json" not in history
+    assert list(history["train/loss"]) == [1.0, 0.5]
+    assert list(history["val/mAP_50_95"]) == [0.3, 0.4]
+    assert "test/mAP_50_95" not in history
     metrics = _final_metrics(history)
     assert metrics == pytest.approx({"map50_95": 0.5, "map50": 0.7, "map75": 0.6})
 
 
 def test_rfdetr_best_metrics_prefer_regular_model_on_ties(tmp_path):
-    log = tmp_path / "log.txt"
-    log.write_text(_log_line(0, 0.3, 0.3) + "\n" + _log_line(1, 0.2, 0.3))
+    log = tmp_path / "metrics.csv"
+    _write_log(log, (0.3, 0.1), (0.2, 0.3))
+    history = _read_log(log)
+    history.loc[1, "val/ema_mAP_50"] = 0.9
     # Both models peak at 0.3; the regular one (epoch 1) is kept, like RF-DETR does.
-    assert _final_metrics(_read_log(log))["map50_95"] == pytest.approx(0.3)
+    assert _final_metrics(history)["map50"] == pytest.approx(0.5)
 
 
 # ------------------------------------------------------- Ultralytics helpers
@@ -271,14 +339,14 @@ class _FakeYOLO:
 
 
 class _FakeRFDETR:
-    """Trains like RF-DETR: appends one JSON line per epoch to ``log.txt``."""
+    """Trains like RF-DETR: leaves ``metrics.csv`` and the best checkpoint."""
 
     model_config = SimpleNamespace(patch_size=16, num_windows=2)
 
     def train(self, **kwargs):
         run_dir = Path(kwargs["output_dir"])
-        with (run_dir / "log.txt").open("a") as fh:
-            fh.write(_log_line(0, 0.3, 0.2) + "\n")
+        assert not (run_dir / "metrics.csv").exists()
+        _write_log(run_dir / "metrics.csv", (0.3, 0.2))
         (run_dir / "checkpoint_best_total.pth").write_bytes(b"")
 
 
@@ -556,7 +624,8 @@ class _ThresholdingRFDETR:
     def __init__(self):
         self.thresholds: list[float] = []
 
-    def predict(self, image, threshold):
+    def predict(self, image, threshold, *, include_source_image, antialias):
+        assert antialias  # as in training
         self.thresholds.append(threshold)
         kept = [(i, n, c) for i, (n, c) in enumerate(FOUND) if c >= threshold]
         return sv.Detections(
@@ -904,7 +973,7 @@ def test_train_rfdetr_for_one_epoch(
     )
     _check_train_result(result, "rfdetr", tmp_path, "checkpoint_best_total.pth")
     assert {"map50_95", "map50", "map75"} <= set(result.metrics)
-    assert "test_map50_95" in result.history
+    assert "val/mAP_50_95" in result.history
     model = result.load(conf=0.01)
     assert model.class_names == FOOTBALL_CLASSES
     detections = model(football.read("valid", 0)[0])

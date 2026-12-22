@@ -456,7 +456,7 @@ RFDETR_NOTEBOOKS = ["03_training_and_evaluation", "04_inference"]
 
 @pytest.mark.parametrize("name", RFDETR_NOTEBOOKS)
 def test_the_rfdetr_cells_run_only_where_the_extra_imports(build, name):
-    # Colab's runtime has no rfdetr extra: every cell that uses RF-DETR sits
+    # On Colab the first cell installs no extra: every cell that uses RF-DETR sits
     # under the guard's flag, so the notebook still runs top to bottom there.
     import common
 
