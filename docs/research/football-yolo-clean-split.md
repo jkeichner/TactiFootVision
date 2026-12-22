@@ -1,6 +1,6 @@
 # The football detectors on a clip-grouped split of `football_yolo`
 
-Measured on 22 December 2026. This record replaces the validation figures that earlier versions of notebooks 00 and 03 showed for two detectors trained on `football_yolo`: YOLO11m 0.452 and RF-DETR base 0.455 mAP50-95. Neither model is the package's example detector (`detector_yolo11l.pt`), which this record does not score.
+Measured on 22 December 2026. This record replaces the validation figures that earlier versions of notebook 03 (and, for YOLO11m, notebook 00) showed for two detectors trained on `football_yolo`: YOLO11m 0.452 and RF-DETR base 0.455 mAP50-95. Neither model is the package's example detector (`detector_yolo11l.pt`), which this record does not score.
 
 **The result in one sentence:** the new split shares no frame and no clip between its parts, but both models were trained on images of all 16 clips, so no figure below says how well they do on a match they have not seen.
 
@@ -32,7 +32,7 @@ print(new.split_leakage().summary())  # 0 shared frames, 0 shared clips
 
 - `source_clip` reads file names. Three of the eight "clips" in the new `train` are families of numbered images (584 images) whose names do not say which video they come from.
 - The 458 images of the new `valid` and `test` are Roboflow copies of 157 source frames, mostly three per frame.
-- **The split separates clips, not matches.** By their names, the eight clips of `valid` and `test` come from four matches, all of them Lech Poznań's. Two of these matches also have clips in the new `train`, and a third has clips in both `valid` and `test`. One match, with one clip, is in `test` only, unless some of the numbered images show it.
+- **The split separates clips, not matches.** By their names, the eight clips of `valid` and `test` show Lech Poznań against four opponents, in four or five matches: the Kauno Žalgiris clips name the two teams in one order in `valid` (one clip) and in the other order in `test` (two clips). The Śląsk and Zagłębie matches (four of the eight clips) also have clips in the new `train`. The 584 numbered images of `train` name no match, so they may show any of them.
 - `to_yolo` links to the old images, so the old folder has to stay where it is. The labels are the old ones. The export cut 32 of the 30,670 boxes at the image edge, by at most 8 px.
 
 ## Scores
@@ -66,10 +66,14 @@ The 41 images hold 49 balls and 34 goalkeepers; the 15 of `test` among them hold
 
 - **The new scores are higher because they are mostly training scores,** and because the parts hold other clips. 417 of the 458 images were trained on. The rise from 0.45 to 0.49 is not an improvement.
 - **The rows without training images are not clean either.** Their 41 images come from the old `valid`, which chose the checkpoints, and from clips the models were trained on. Eight of the 41 also have another copy of their source frame in the old `train`. Without those eight, mAP50-95 of either model changes by less than 0.001, and YOLO11m's mAP50 falls from 0.807 to 0.787. On the few images of one part the change is larger: RF-DETR base goes from 0.437 to 0.421 mAP50-95 on `test`.
-- **Eight clips from four matches stand behind the largest row, four clips behind each part.** Over the eight clips, the score of one clip runs from 0.28 to 0.58 for YOLO11m and from 0.31 to 0.61 for RF-DETR base. A difference of a few hundredths between two rows means nothing.
+- **Eight clips from four or five matches stand behind the largest row, four clips behind each part.** Over the eight clips, the score of one clip runs from 0.28 to 0.58 for YOLO11m and from 0.31 to 0.61 for RF-DETR base. A difference of a few hundredths between two rows means nothing.
 - **On mAP50-95 the two models cannot be ranked.** They differ by at most 0.007 in every row. On mAP50, RF-DETR base is 0.02 to 0.06 ahead in every row, with the same reservations.
 
-Retraining both models on the new `train` would give scores on clips they have not seen. It has not been done. Those scores would still come from eight clips and, for all but one of them, from a match that is also in another part, so a score for unseen matches needs footage of other matches.
+Retraining both models on the new `train` would give scores on clips they have not seen. It has not been done. By name, three of the four `test` clips (184 of its 231 images) also come from matches with no clip in the new `train`, so a score on them would say something about unseen matches. It would have these limits:
+
+- there are three such clips, and Lech Poznań plays in all of them;
+- `valid`, which would choose the checkpoint, may share the Kauno Žalgiris match with `test`;
+- the numbered images of `train` may show the same matches.
 
 ## How it was measured
 
