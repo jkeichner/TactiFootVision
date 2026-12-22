@@ -53,11 +53,10 @@ class ByteTrackTracker(Tracker):
     def reset(self, fps: float | None = None) -> None:
         from trackers import BoTSORTTracker
 
-        rate = self.frame_rate or fps or 30.0
+        rate = max(1, round(self.frame_rate or fps or 30.0))
         self._tracker = BoTSORTTracker(
             # In frames of this video; sv.ByteTrack dropped a track one frame late.
-            lost_track_buffer=max(1, int(round(rate) / 30 * self.lost_track_buffer))
-            + 1,
+            lost_track_buffer=max(1, int(rate / 30 * self.lost_track_buffer)) + 1,
             frame_rate=30,
             high_conf_det_threshold=self.track_activation_threshold,
             track_activation_threshold=self.track_activation_threshold + 0.1,
