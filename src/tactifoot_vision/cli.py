@@ -5,6 +5,7 @@ tactifoot run pipeline.yaml --video match.mp4 --output-dir outputs/match
 tactifoot train yolo --data data/datasets/football_yolo --weights yolo11n.pt --epochs 50
 tactifoot train lines --calibration data/SoccerNetCalibration --gamestate data/SoccerNetGS
 tactifoot evaluate yolo --weights detector_yolo11l.pt --data data/datasets/football_yolo
+tactifoot compare-statsbomb outputs/match --statsbomb data/statsbomb --output-dir outputs/compare
 tactifoot info
 
 The command only translates its arguments into package calls and declares no
@@ -15,7 +16,8 @@ from ``TrainConfig`` and run flags from ``Pipeline.run`` and
 ``run`` is ``RunFile.run``; ``train`` reads ``--data`` with ``load_dataset``,
 or SoccerNet's pitch lines with ``load_pitch_lines`` (its flags, for the
 ``lines`` model); ``evaluate`` sends ``--set model.KEY=VALUE`` to
-``load_model`` and the other ``--set`` keys to ``Model.evaluate``.
+``load_model`` and the other ``--set`` keys to ``Model.evaluate``;
+``compare-statsbomb`` is ``tv.evaluation.save_statsbomb_comparison``.
 """
 
 import argparse
@@ -115,6 +117,33 @@ def main(argv: list[str] | None = None) -> int:
     )
     evaluate.set_defaults(handler=functools.partial(_evaluate, evaluate, split))
 
+    compare = commands.add_parser(
+        "compare-statsbomb",
+        help="compare a run with StatsBomb 360 data",
+        description="Match every StatsBomb 360 object to the nearest detected "
+        "player or goalkeeper (tv.evaluation.save_statsbomb_comparison) and write "
+        "statsbomb_comparison.csv and statsbomb_distances.png. The run must use "
+        "StatsBomb units: pitch: {length: 120, width: 80} in its run file.",
+        argument_default=_SUPPRESS,
+    )
+    compare.add_argument("run", type=Path, help="run folder or its freeze_frames.csv")
+    compare.add_argument(
+        "--statsbomb",
+        type=Path,
+        required=True,
+        help="folder with *_events.json and *_360.json, or a load_statsbomb CSV",
+    )
+    compare.add_argument(
+        "--output-dir", type=Path, required=True, help="folder for the two files"
+    )
+    options = _add_flags(
+        compare,
+        _parameters(
+            tv.evaluation.save_statsbomb_comparison, ("run", "statsbomb", "out_dir")
+        ),
+    )
+    compare.set_defaults(handler=functools.partial(_compare_statsbomb, options))
+
     info = commands.add_parser("info", help="show version and available backends")
     info.set_defaults(handler=_info)
 
@@ -206,6 +235,17 @@ def _evaluate(
     model = tv.load_model(args.model, args.weights, **model_options)
     metrics = model.evaluate(tv.load_dataset(args.data), **options)
     print(json.dumps(metrics.as_dict(), indent=2))
+    return 0
+
+
+def _compare_statsbomb(options: list[str], args: argparse.Namespace) -> int:
+    distances = tv.evaluation.save_statsbomb_comparison(
+        args.run, args.statsbomb, args.output_dir, **_given(args, options)
+    )["euclidean_distance"]
+    print(
+        f"Matched {distances.count()} of {len(distances)} StatsBomb objects, median "
+        f"distance {distances.median():.2f} (pitch units); wrote {args.output_dir}"
+    )
     return 0
 
 
