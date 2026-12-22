@@ -649,6 +649,21 @@ examples/             one script per functional area
   pitch units are scaled to a 105 x 68 m pitch, so 120 x 80 works the same.
   Frames with no ball chosen get an empty `ball`. Positions are on the pitch
   plane; an airborne ball's is displaced (no ball height).
+  The defaults (`min_confidence` 0.05, `restart_confidence` 0.15, `gate` 3 m
+  + 65 m/s, `max_gap` 2 s, no static test) were tuned on games 2 and 3 of
+  SoccerNet GSR valid with the keypoint homography of the time
+  (`results_reports/ball_detection/04` and `09` on `research/ball-detection`)
+  and checked with the line-network homography on all 58 clips of the split:
+  YOLO11l at 1280, `ball_max_side` 45, every 5th frame with one labelled ball
+  on the pitch, paired 95% intervals over clips. They place the ball within
+  5 m in 86.0% of the frames, against 60.4% for the earlier defaults without
+  the size limit (+25.6 pp [+20.7, +30.4]) and 65.5% for the most confident
+  candidate from 0.15 (+20.5 pp [+14.6, +26.3]). On game 5, outside the
+  tuning: 92.5%, 75.7% and 83.8%. More frames get a ball, so more get a wrong
+  one: 7.5% of all frames against 5.0% for the earlier defaults (game 5: 5.1%
+  against 1.3%). They expect weak ball candidates from the detector
+  (`class_conf={"ball": 0.05}`); one that stops at 0.3 gives 81.4%, with 4.0%
+  of all frames wrong.
 * `smooth_homographies(result, accel_m=None, meas_m=None, gate_chi2=None, reset_after=None, max_gap=None, rate_hz=None)`
   (`pipeline/homographies.py`, registered as `smooth_homographies`; ADR 0005)
   is the temporal filter's whole-video pass. Its settings default to the
