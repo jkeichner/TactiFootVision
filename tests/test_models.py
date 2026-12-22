@@ -2,6 +2,7 @@
 
 import inspect
 import logging
+import os
 import subprocess
 import sys
 import typing
@@ -264,6 +265,26 @@ def test_rfdetr_best_epoch_before_a_resume_has_no_metrics(tmp_path):
     assert _final_metrics(history, best) == {}
 
 
+def test_rfdetr_checkpoint_of_an_unknown_epoch_only_costs_the_metrics(tmp_path, caplog):
+    import torch
+
+    log = tmp_path / "metrics.csv"
+    _write_log(log, (0.3, 0.2))
+    best = _write_best(tmp_path / "checkpoint_best_total.pth", 1, "regular")
+    torch.save({"loops": {}}, best)  # as if a later rfdetr kept the epoch elsewhere
+    assert _final_metrics(_read_log(log), best) == {}
+    assert "does not record 'fit_loop'" in caplog.text
+
+
+def test_rfdetr_metrics_skip_an_epoch_without_validation(tmp_path):
+    log = tmp_path / "metrics.csv"
+    _write_log(log, (0.3, 0.2), (0.4, 0.5))
+    history = _read_log(log)
+    history.loc[1, "val/ema_mAP_50_95"] = np.nan
+    best = _write_best(tmp_path / "checkpoint_best_total.pth", 3, "ema")
+    assert _final_metrics(history, best)["map50_95"] == pytest.approx(0.2)
+
+
 # ------------------------------------------------------- Ultralytics helpers
 def test_ultralytics_results_csv_columns_are_stripped(tmp_path):
     csv = tmp_path / "results.csv"
@@ -371,13 +392,16 @@ class _FakeRFDETR:
 
     model_config = SimpleNamespace(patch_size=16, num_windows=2)
     keeps_a_best_epoch = True
+    runs = 0
 
     def train(self, **kwargs):
         run_dir = Path(kwargs["output_dir"])
         assert not (run_dir / "metrics.csv").exists()
         _write_log(run_dir / "metrics.csv", (0.3, 0.2))
         if self.keeps_a_best_epoch:
-            _write_best(run_dir / "checkpoint_best_total.pth", 1, "regular")
+            best = _write_best(run_dir / "checkpoint_best_total.pth", 1, "regular")
+            self.runs += 1
+            os.utime(best, (self.runs, self.runs))  # runs here can share a clock tick
 
 
 @pytest.fixture

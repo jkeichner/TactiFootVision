@@ -441,10 +441,17 @@ def _final_metrics(history: pd.DataFrame, best: Path) -> dict[str, float]:
     import torch
 
     checkpoint = torch.load(best, map_location="cpu", weights_only=False, mmap=True)
-    epoch = checkpoint["loops"]["fit_loop"]["epoch_progress"]["current"]["completed"]
-    prefix = "val/ema_" if checkpoint["best_total_source"] == "ema" else "val/"
+    try:
+        progress = checkpoint["loops"]["fit_loop"]["epoch_progress"]
+        epoch = progress["current"]["completed"]
+        source = checkpoint["best_total_source"]
+    except KeyError as missing:  # not worth losing a finished training for
+        logger.warning("No final metrics: %s does not record %s", best, missing)
+        return {}
+    prefix = "val/ema_" if source == "ema" else "val/"
     # The last validated epoch up to it; none when it is from before a resume.
-    row = history[history["epoch"] <= epoch].tail(1)
+    row = history[history["epoch"] <= epoch]
+    row = row.dropna(subset=[f"{prefix}mAP_50_95"]).tail(1)
     return {
         name: float(row[f"{prefix}{column}"].iloc[0])
         for name, column in _COCO_STATS.items()

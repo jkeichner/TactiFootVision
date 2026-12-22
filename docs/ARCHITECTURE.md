@@ -407,8 +407,8 @@ examples/             one script per functional area
 * `rfdetr`: RF-DETR (`size` option: nano/small/medium/base/large, and
   `large-legacy`, which was `large` before rfdetr 1.4); training exports with
   `to_coco`; class names come from the checkpoint. Checkpoints of rfdetr 1.3
-  load and give the same boxes, now clipped to the image. Training keeps
-  rfdetr 1.3's defaults where later releases changed them
+  load and give the same boxes (95% within 0.05 px), now clipped to the image.
+  Training keeps rfdetr 1.3's defaults where later releases changed them
   (`grad_accum_steps=4`, the best epoch of the regular and the EMA weights).
 * `Model.train` picks the run folder (`output_dir/name`, then `name2`, ... unless
   `exist_ok=True`) and hands it to the backend, which exports the dataset into it.
@@ -559,10 +559,14 @@ examples/             one script per functional area
 ### Inference (`tv.tracking`, `tv.teams`, `tv.pipeline`)
 
 * `ByteTrackTracker` (ByteTrack as supervision had it until 0.31, run by the
-  `trackers` package's `BoTSORTTracker` without camera motion compensation), `SAM2Tracker` (segment-anything-2-real-time
-  camera predictor with detector-driven re-seeding of new objects). Detections
-  overlapping a tracked box never become new tracks; a track whose mask is
-  empty on a re-seed frame loses its id.
+  `trackers` package's `BoTSORTTracker` without camera motion compensation).
+  Against supervision's on the same detections of SoccerNet's 49 test clips:
+  HOTA 59.4 (58.8), IDF1 66.3 (66.1), ID switches 3438 (3454). With all people
+  scored as one class it switches more, 2888 (2720), 3.4 ± 1.4 a clip.
+* `SAM2Tracker` (segment-anything-2-real-time camera predictor with
+  detector-driven re-seeding of new objects). Detections overlapping a tracked
+  box never become new tracks; a track whose mask is empty on a re-seed frame
+  loses its id.
 * `TeamClassifier(embedder="siglip" | "resnet" | Embedder, n_teams=2, reducer="umap" | None)`:
   `fit(crops)`, `predict(crops)`, `fit_predict(crops)`; `extract_crops(frame, boxes, scale=0.8, center_ratio=0.6)`.
   Fits on at most `max_fit_samples` embeddings (at least `n_teams`, checked
