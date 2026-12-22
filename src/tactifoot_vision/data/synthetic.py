@@ -27,6 +27,7 @@ _STRIPES = 20  # along the length
 _MARGIN_M = 5.0  # grass around the pitch
 _SUPERSAMPLE = 3  # rendered at 3x and averaged down, so thin lines stay smooth
 _SUBPIXEL = 4  # cv2 drawing shift: 4 fractional bits
+_NOISE_MARGIN = 64  # px the noise field exceeds the frame by; frames take random crops
 
 
 def synthetic_pitch_clip(
@@ -71,7 +72,8 @@ def synthetic_pitch_clip(
         line_width: width of the painted lines in metres (0.12 on a real
             pitch); widen it for small frames, where real lines are sub-pixel.
         noise: standard deviation of the Gaussian noise added to every
-            pixel, in grey levels.
+            pixel, in grey levels. One noise field is drawn per clip and each
+            frame gets a random crop of it.
         occluders: number of player-sized boxes of random colour drawn over
             each frame at random places.
         seed: seeds the noise and the occluders; the same arguments give the
@@ -88,13 +90,20 @@ def synthetic_pitch_clip(
     rng = np.random.default_rng(seed)
 
     def images() -> Iterator[np.ndarray]:
+        field = _noise_field(noise, frame_size, rng) if noise else None
+        rendered, view = None, None
         for homography in homographies:
-            image = _render_frame(texture, pitch_to_texture @ homography, frame_size)
+            if not np.array_equal(homography, rendered):  # a static camera repeats
+                view = _render_frame(texture, pitch_to_texture @ homography, frame_size)
+                rendered = homography
+            image = view.copy()
             for _ in range(occluders):
                 _draw_occluder(image, rng)
-            if noise:
-                image = np.clip(image + rng.normal(0, noise, image.shape), 0, 255)
-            yield np.round(image).astype(np.uint8)
+            if field is not None:
+                x, y = rng.integers(0, _NOISE_MARGIN + 1, 2)
+                crop = field[y : y + image.shape[0], x : x + image.shape[1]]
+                image = cv2.add(image, crop, dtype=cv2.CV_8U)  # saturates
+            yield image
 
     path.parent.mkdir(parents=True, exist_ok=True)
     if sequence:
@@ -358,7 +367,7 @@ def _pitch_texture(
 def _render_frame(
     texture: np.ndarray, frame_to_texture: np.ndarray, frame_size: tuple[int, int]
 ) -> np.ndarray:
-    """The frame of ``frame_size`` that shows ``texture`` through ``frame_to_texture``, as float BGR."""
+    """The frame of ``frame_size`` that shows ``texture`` through ``frame_to_texture``, as BGR."""
     width, height = frame_size
     s = _SUPERSAMPLE
     # Supersampled pixel j (centre at j in cv2) covers frame coordinates
@@ -374,9 +383,23 @@ def _render_frame(
     # side whose w has the sign of the frame centre's.
     centre = frame_to_texture[2] @ [width / 2, height / 2, 1]
     a, b, c = mapping[2] * np.sign(centre)
-    in_front = a * np.arange(width * s) + b * np.arange(height * s)[:, None] + c > 1e-9
-    image[~in_front] = _STAND
-    return cv2.resize(image, frame_size, interpolation=cv2.INTER_AREA).astype(float)
+    x, y = np.arange(width * s), np.arange(height * s)[:, None]
+    # w is linear along a row: only rows with an end beyond the horizon need the mask.
+    crossed = np.flatnonzero((a * x[[0, -1]] + b * y + c <= 1e-9).any(axis=1))
+    if len(crossed):
+        rows = slice(crossed[0], crossed[-1] + 1)
+        image[rows][a * x + b * y[rows] + c <= 1e-9] = _STAND
+    return cv2.resize(image, frame_size, interpolation=cv2.INTER_AREA)
+
+
+def _noise_field(
+    noise: float, frame_size: tuple[int, int], rng: np.random.Generator
+) -> np.ndarray:
+    """Gaussian noise in whole grey levels, ``_NOISE_MARGIN`` larger than the frame each way."""
+    width, height = frame_size
+    shape = (height + _NOISE_MARGIN, width + _NOISE_MARGIN, 3)
+    field = rng.standard_normal(shape, dtype=np.float32) * noise
+    return np.round(field).astype(np.int16)
 
 
 def _draw_occluder(image: np.ndarray, rng: np.random.Generator) -> None:

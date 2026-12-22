@@ -38,7 +38,7 @@ jobs:
         with:
           enable-cache: true
       - run: uv sync --locked
-      - run: uv run pytest -q
+      - run: uv run pytest -q -n 4  # the runner has 4 cores
 
   build:
     name: build and twine check
@@ -75,7 +75,7 @@ jobs:
       - run: >-
           .venv-colab/bin/python -m pip install -q --disable-pip-version-check
           --index-url https://download.pytorch.org/whl/cpu --extra-index-url https://pypi.org/simple
-          -c tests/colab-constraints.txt dist/*.whl pytest nbclient nbformat ipykernel hatchling hatch-vcs
+          -c tests/colab-constraints.txt dist/*.whl pytest pytest-xdist nbclient nbformat ipykernel hatchling hatch-vcs
       - name: no Colab version downgraded; the package and the team embedder import
         run: |
           .venv-colab/bin/python - <<'PY'
@@ -96,4 +96,4 @@ jobs:
           print("tactifoot-vision", tv.__version__, "imports; Pipeline:", tv.Pipeline.__name__)
           PY
       - run: .venv-colab/bin/tactifoot info
-      - run: .venv-colab/bin/python -m pytest -q -p no:cacheprovider tests
+      - run: .venv-colab/bin/python -m pytest -q -n 4 -p no:cacheprovider tests
