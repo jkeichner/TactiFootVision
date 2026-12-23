@@ -96,7 +96,9 @@ class FrameAnnotator:
     (``style="video_game"``, with a triangle over the ball). With a homography,
     the pitch model is projected into the frame; the line model's points
     (``FrameResult.line_points``) are orange when the homography puts them on
-    their marking (within 1 m) and red when it does not.
+    their marking (within 1 m) and red when it does not; a frame whose
+    homography is the temporal filter's prediction rather than its own fit
+    (``homography_fit.predicted``) is labelled "homography: prediction".
     With ``trail_seconds``, the ball's path over that many seconds is drawn
     from the ``history`` passed to :meth:`annotate` (ADR 0003). A
     ``ball_carrier`` passed to :meth:`annotate` gets a ring at their feet.
@@ -188,6 +190,9 @@ class FrameAnnotator:
             self._draw_line_points(
                 image, frame_result.line_points, homography, thickness
             )
+        fit = frame_result.homography_fit
+        if self.draw_line_points and fit is not None and fit.predicted:
+            _draw_text(image, "homography: prediction", text_scale, thickness)
         if self.trail_seconds and history and homography is not None:
             self._draw_trail(image, frame_result, history, homography, thickness)
 
@@ -353,6 +358,15 @@ class FrameAnnotator:
         radius = max(2, thickness)
         for point, ok in zip(xy, agrees, strict=True):
             _draw_dot(image, point, radius, used if ok else outlier)
+
+
+def _draw_text(image: np.ndarray, text: str, scale: float, thickness: int) -> None:
+    """``text`` in the line points' colour at the top left, on a dark band."""
+    (w, h), base = cv2.getTextSize(text, cv2.FONT_HERSHEY_SIMPLEX, scale, thickness)
+    pad = max(2, thickness)
+    cv2.rectangle(image, (0, 0), (w + 2 * pad, h + base + 2 * pad), (0, 0, 0), -1)
+    cv2.putText(image, text, (pad, h + pad), cv2.FONT_HERSHEY_SIMPLEX, scale,
+                as_color(LINE_POINT_COLOR).as_bgr(), thickness, cv2.LINE_AA)  # fmt: skip
 
 
 def _ball_position(frame_result: FrameResult) -> np.ndarray:

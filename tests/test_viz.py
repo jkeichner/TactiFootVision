@@ -2018,3 +2018,21 @@ def test_show_augmentations_refuses_lines_datasets(tmp_path: Path) -> None:
     dataset = Dataset(Task.LINES, ["Middle line"], {"train": [sample]})
     with pytest.raises(ValueError, match="lines"):
         viz.show_augmentations(dataset, tv.augment.HorizontalFlip(p=1))
+
+
+def test_a_frame_whose_homography_is_the_prediction_is_labelled(
+    result: PipelineResult,
+) -> None:
+    import dataclasses
+
+    frame_result = result[0]
+    annotator = viz.FrameAnnotator(
+        draw_boxes=False, draw_labels=False, draw_pitch_lines=False
+    )
+    fit = tv.pitch.HomographyFit(True, 0, 40, 0.1, 1.0, "lines", "")
+    frame_result.homography_fit = fit
+    plain = annotator.annotate(np.zeros((H, W, 3), np.uint8), frame_result)
+    frame_result.homography_fit = dataclasses.replace(fit, predicted=True)
+    labelled = annotator.annotate(np.zeros((H, W, 3), np.uint8), frame_result)
+    assert (labelled[: H // 4] != plain[: H // 4]).any()  # the label at the top left
+    assert (labelled[H // 2 :] == plain[H // 2 :]).all()  # nothing else moves

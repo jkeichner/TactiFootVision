@@ -40,10 +40,10 @@ reaches both modes without editing `cli.py` or `run_file.py`.
 | Data augmentation | `tv.augment` | `Compose`, `OneOf`, geometric and photometric transforms, `augment_dataset` |
 | Model training | `tv.models` (+ `tv.train`) | `load_model`, `train`, `Model.train`, `TrainConfig`, `TrainResult` |
 | Model inference | `tv.models`, `tv.tracking`, `tv.teams`, `tv.pitch`, `tv.pipeline` | `Model.predict`, `create_tracker`, `TeamClassifier`, `HomographyEstimator`, `Pipeline.run` → `PipelineResult` |
-| Evaluation | `tv.evaluation` (+ `Model.evaluate`) | `evaluate`, `evaluate_detector`, `evaluate_lines`, `evaluate_tracking`, `evaluate_tracking_clips` → `TrackingMetrics`, `evaluate_homography` / `evaluate_homography_clips` → `HomographyMetrics`, `evaluate_teams` / `evaluate_teams_clips` → `TeamMetrics`, `compare_with_statsbomb`, `evaluate_probabilities`, `compare_probabilities` |
+| Evaluation | `tv.evaluation` (+ `Model.evaluate`) | `evaluate`, `evaluate_detector`, `evaluate_lines`, `evaluate_tracking`, `evaluate_tracking_clips` → `TrackingMetrics`, `evaluate_homography` / `evaluate_homography_clips` → `HomographyMetrics`, `evaluate_teams` / `evaluate_teams_clips` → `TeamMetrics`, `compare_with_statsbomb`, `save_statsbomb_comparison`, `evaluate_probabilities`, `compare_probabilities` |
 | Match analysis | `tv.analysis` | `attack_direction`, `ball_carriers`, `possession`, `passes`, `pass_counts`, `carrier_table`, `velocities`, `space_control` → `SpaceControl`, `shot_geometry` |
 | Results visualisation | `tv.viz` | `FrameAnnotator`, `PitchRadar`, `warp_to_pitch`, `pitch_to_birds_eye`, `render_video`, `draw_annotations`, `show`, plotting helpers |
-| CLI mode | `tv.run_file`, `tactifoot` | `run_file.load` → `RunFile` (`sections`, `run`, `build_pipeline`, `render_video`); `tactifoot run/train/evaluate/info` |
+| CLI mode | `tv.run_file`, `tactifoot` | `run_file.load` → `RunFile` (`sections`, `run`, `build_pipeline`, `render_video`); `tactifoot init/run/train/evaluate/compare-statsbomb/info` |
 
 Swappable component families sit behind one abstract base class and a
 name registry (`tactifoot_vision/registry.py`):
@@ -74,7 +74,8 @@ src/tactifoot_vision/
   utils.py            setup_logging, resolve_device, autocast_dtype, require_extra, ensure_dir, cache_dir, next_run_dir
   run_file.py         run files: load (+ overrides, key checks), RunFile.run / build_pipeline / render_video; presets / preset
   run_files/          the shipped presets (default.yaml, rfdetr_sam2.yaml)
-  cli.py              `tactifoot` command (init / run / train / evaluate / info)
+  cli.py              `tactifoot` command (init / run / train / evaluate /
+                      compare-statsbomb / info)
   data/               annotations.py (Task, Annotations), dataset.py (Sample, Dataset),
                       split_leakage.py (SplitLeakage, source_frame, source_clip),
                       yolo.py, coco.py (format IO), labelled_clip.py (LabelledClip,
@@ -437,8 +438,9 @@ examples/             one script per functional area
 * `evaluate(model, dataset, split="valid")` dispatches on `model.task`:
   `evaluate_detector` → `DetectionMetrics` (mAP50-95, mAP50, mAP75 and the
   per-class table `per_class`, via `supervision.metrics`). Same numbers for
-  every backend, so YOLO and RF-DETR compare fairly. A `lines` model has
-  no dataset metric (`evaluate` says so): `evaluate_lines(model, clips,
+  every backend, so YOLO and RF-DETR compare fairly (scores on a clip-grouped
+  split and their limits: `docs/research/football-yolo-clean-split.md`).
+  A `lines` model has no dataset metric (`evaluate` says so): `evaluate_lines(model, clips,
   smooth=True, estimator=None, independent_frames=False)` runs it and a
   `HomographyEstimator` over labelled clips (then `smooth_homographies` when
   `smooth=True` and `independent_frames=False`; with `independent_frames=True`
@@ -455,6 +457,11 @@ examples/             one script per functional area
   pipeline with `SoccerPitch(120, 80)` so both sides use StatsBomb units. A
   `PipelineResult` is accepted too and goes through `to_freeze_frames(period)`,
   like the exported CSV, so both routes agree.
+* `save_statsbomb_comparison(run, statsbomb, out_dir, *, period=1)` → the same
+  table for a run folder (or its `freeze_frames.csv`) and a `load_statsbomb`
+  path, saved as `statsbomb_comparison.csv` with the distance histogram
+  `statsbomb_distances.png`. A period missing from either side, or no second in
+  common, is a `ValueError` and nothing is written.
 * `evaluate` refuses options its evaluator does not take.
 * `evaluate_tracking(result, clip, iou_threshold=0.5, hota=True)` → `TrackingMetrics`:
   HOTA (with DetA and AssA), IDF1, MOTA, ID switches, false positives and false negatives of a
@@ -690,7 +697,7 @@ examples/             one script per functional area
   `1 / rate_hz` s), so a strided run is filtered in physical time. Run it before `track_ball`,
   `join_tracks` and `assign_roles`, which read pitch positions; it logs a
   warning when one of them already ran. `homography_fit` still describes
-  the pass's fit.
+  the pass's fit, with `predicted` cleared.
 * `join_tracks(result, max_gap, max_speed, slack, same_team)`
   (`pipeline/tracks.py`, registered as `join_tracks`) joins tracks into
   player tracks: it links each track end to a later track start at most
@@ -734,7 +741,7 @@ examples/             one script per functional area
   The other tracks of those kits become `referee` with `NO_TEAM`. Detector
   `goalkeeper` and `referee` tracks keep their class and team; a role class
   missing from `class_names` keeps the player's `class_id` (logged).
-* `HomographyEstimator(pitch, *, min_prob=0.3, per_class=24, max_age_s=2.0, backoff_max_s=1.28, fit=None, temporal_filter=FilterConfig())`, `reset(frame_rate=None)`
+* `HomographyEstimator(pitch, *, min_prob=0.3, per_class=24, max_age_s=2.0, backoff_max_s=1.28, fit=None, temporal_filter=FilterConfig(), guard_rejected_fits=False)`, `reset(frame_rate=None)`
   (ADR 0005) is causal: `update(points, frame_size)` fits one frame on its
   `LinePoints` and the estimator's state. The points of at least `min_prob`,
   at most `per_class` per marking spread along it, weigh their probability
@@ -768,7 +775,12 @@ examples/             one script per functional area
   a gap of 12 steps reset the filter (every frame since the run of rejects
   began goes to the new segment). A frame without a fit gets the
   prediction for up to 12 steps and never beyond `max_age_s`. A rejected
-  fit is returned as it is until a reset confirms another view. `reset(frame_rate)` (the
+  fit is returned as it is until a reset confirms another view; with
+  `guard_rejected_fits=True` (needs the filter) the prediction is returned
+  instead (`fit.predicted`, labelled by the annotator) when it puts strictly
+  more of the frame's line points within `inlier_px` of their markings than
+  the fit does. The option changes the causal track only, not
+  `smooth_homographies`; ADR 0005 says why it is off. `reset(frame_rate)` (the
   pipeline passes `fps / stride`) sets the step, so strided or 50 fps runs
   are filtered in physical time; 25 fps without stride is one step per
   frame. The causal filter keeps no history (`keep_history=False`), so the
@@ -867,12 +879,16 @@ writes their tables).
     they arrive by time `T` with a logistic probability of spread
     `intercept_sigma` (0.45 s) around that time to intercept, and take a
     free cell at `control_rate` (4.3 per s). The control is team 0's share
-    once 99 % of the cell is taken, integrated in 0.04 s steps from shortly
-    before the cell's first arrival (at most 20 s, with one warning a call,
-    for a very low `control_rate`). Options are finite. Everyone shares the
-    parameters (goalkeepers too); a cell is contested as if the ball were
-    already there. The defaults are Spearman's, not tuned here. About 0.1 s
-    a frame on 1 m cells with 22 players.
+    of the taken cell. The share still free has a closed form, so each team's
+    share is one Gauss-Legendre sum over time, from shortly before the cell's
+    first arrival until the cell is taken (at most 20 s, with one warning a
+    call if over 1 % is still free, for a very low `control_rate`). The nodes
+    follow from `intercept_sigma` and `control_rate`; the grid is worked in
+    blocks of cells that leave out the players too far away to matter.
+    Options are finite. Everyone shares the parameters (goalkeepers too); a
+    cell is contested as if the ball were already there. The defaults are
+    Spearman's, not tuned here. About 12 ms a frame on 1 m
+    cells with 22 players on an i5-4590T.
 * `shot_geometry(shooter, direction, *, opponents, teammates,
   goalkeeper=None, pitch=None, radius=3.0)` → a dict of one shot's features
   from pitch positions in `pitch` units, `direction` as `attack_direction`
@@ -1074,6 +1090,7 @@ tactifoot [--log-level LEVEL] run RUN_FILE --video V --output-dir D
 tactifoot train MODEL --data D [--weights W] [--epochs N --batch-size N ... (one flag per TrainConfig field)]
           [--set KEY=VALUE ...]
 tactifoot evaluate MODEL --weights W --data D [--split S] [--set KEY=VALUE ...]
+tactifoot compare-statsbomb RUN --statsbomb S --output-dir D [--period N]
 tactifoot info
 ```
 
@@ -1086,3 +1103,6 @@ tactifoot info
 * `evaluate`: `--set model.KEY=VALUE` goes to `load_model` (`model.device=cuda:1`,
   `model.imgsz=1280`, RF-DETR `model.resolution=...`), `--split` and the other
   `--set` keys to `model.evaluate`; setting `split` by flag and `--set` is an error.
+* `compare-statsbomb`: `tv.evaluation.save_statsbomb_comparison(run, statsbomb,
+  output_dir, **options)`, then one line with the matched objects and the median
+  distance.
