@@ -490,6 +490,6 @@ def test_the_minimal_eight_points_still_give_the_linear_start():
     points = line_points(TRUTH, SIZE, names=names, per_class=2)
     evidence = fit.select_points(points, SIZE)
     assert len(evidence.pt_class) == 8
-    start = fit.line_start(evidence, fit._Problem(evidence, FitConfig()))
+    start = fit.line_start(fit._Problem(evidence, FitConfig()))
     assert start is not None
     assert _error_m(fit.to_pixels(start, fit.image_norm(SIZE))) < 1e-3

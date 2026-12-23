@@ -40,6 +40,7 @@ dependencies = [
     "tqdm>=4.67.3",
     "pyarrow>=23.0.1",  # pandas parquet engine (PipelineResult.to_parquet)
     "scipy>=1.16.3",
+    "numba>=0.64",  # compiles the homography fit; Colab ships 0.64
     "transformers>=4.57.6,<6",
     "umap-learn>=0.5.12",
     "scikit-learn>=1.6.1",
