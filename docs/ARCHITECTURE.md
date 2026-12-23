@@ -1123,7 +1123,7 @@ Each section maps onto exactly one package call:
 Backend options sit flat next to `type`:
 
 ```yaml
-detector: {type: rfdetr, weights: ../models/rfdetr_football.pth, conf: 0.5, size: base}
+detector: {type: rfdetr, weights: ../models/rfdetr_football.pth, conf: 0.5, class_conf: {ball: 0.05}}
 tracker: {type: bytetrack, lost_track_buffer: 30}
 render: {annotator: {style: video_game}, radar: null}
 postprocess: [{type: join_tracks, max_gap: 2.0}, {type: track_ball}]
