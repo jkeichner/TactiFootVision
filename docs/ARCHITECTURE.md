@@ -809,9 +809,9 @@ examples/             one script per functional area
   `remap_track_ids`, so the tracker's id stays in
   `data["original_tracker_id"]`. No rows are added: tables keep measured
   positions only. Metres and seconds, as in `track_ball`.
-  Measured on SoccerNet GSR (`detector_yolo11l.pt` at confidence 0.3,
-  ByteTrack's defaults, SigLIP teams, homographies smoothed first), all people
-  as one class, means over the 49 test clips (30 s each, three matches);
+  Measured on SoccerNet GSR (`detector_yolo11l.pt` at confidence 0.3 and
+  `iou=0.5`, ByteTrack's defaults, SigLIP teams, homographies smoothed first),
+  all people as one class, means over the 49 test clips (30 s each, three matches);
   chosen on the valid clips of three other matches:
 
   | | HOTA | IDF1 | ID switches a clip |
@@ -823,13 +823,13 @@ examples/             one script per functional area
 
   From 1.6 to 3 s: HOTA +1.0 [0.7, 1.4], IDF1 +2.1 [1.5, 2.7], switches
   -2.3 [-2.8, -1.8] (95%, paired by clip, clips drawn within each match),
-  better in each match; at confidence 0.25 (IoU 0.5) +1.0 [0.6, 1.4], +2.0
-  [1.4, 2.6] and -2.2 [-2.7, -1.7]. 5 s scores higher, but is not the
-  default: on the valid clips only 48% of its links over 3 to 5 s join two
-  tracks of the same player. With 3 s, 82% do up to 1.6 s and 60% from 1.6 to
-  3 s, but 48% to 78% by match, so on some footage half of those links merge
-  two players. These shares leave out the links with a track that matches no
-  labelled player (about a fifth).
+  better in each match; at confidence 0.25 +1.0 [0.6, 1.4], +2.0 [1.4, 2.6]
+  and -2.2 [-2.7, -1.7]. 5 s scores higher, but is not the default: on the
+  valid clips only 48% of its links over 3 to 5 s join two tracks of the same
+  player. With 3 s, 82% do up to 1.6 s and 60% from 1.6 to 3 s; the latter is
+  48% to 78% by match, so on some footage half of those links merge two
+  players. About a fifth of the links is left out of these shares, as one of
+  their tracks has no labelled player who matches at least half of its boxes.
 * `assign_roles(result, n_kits=6, outlier_spread=3.0, min_box_share=0.5, off_pitch_margin=1.5)`
   (`pipeline/roles.py`, registered as `assign_roles`) finds the goalkeepers
   and referees the detector called players, track by track (player tracks
