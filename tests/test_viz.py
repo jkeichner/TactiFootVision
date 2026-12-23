@@ -1,6 +1,8 @@
 import ast
 import dataclasses
 import os
+import time
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import cv2
@@ -832,7 +834,7 @@ def test_render_video_passes_each_frames_velocities(
 ) -> None:
     spy = _VelocitySpy(velocity_seconds=1.0)
     viz.render_video(
-        result, video, tmp_path / "arrows.mp4", radar=spy, birds_eye=birds_eye,
+        result, video, tmp_path / "arrows.mp4", radar=spy, birds_eye=birds_eye, workers=1,
         progress=False,
     )  # fmt: skip
     expected = tv_analysis.velocities(result)
@@ -842,7 +844,7 @@ def test_render_video_passes_each_frames_velocities(
     assert np.isfinite(np.concatenate(expected)).any()
     without = _VelocitySpy()
     viz.render_video(
-        result, video, tmp_path / "plain.mp4", radar=without, birds_eye=birds_eye,
+        result, video, tmp_path / "plain.mp4", radar=without, birds_eye=birds_eye, workers=1,
         progress=False,
     )  # fmt: skip
     assert without.velocities == [None] * len(result.frames)
@@ -1291,7 +1293,7 @@ def test_render_video_passes_the_trail_window_as_history(
 ) -> None:
     spy = _HistorySpy(trail_seconds=0.4)  # frames are 0.2 s apart
     viz.render_video(
-        result, video, tmp_path / "trail.mp4", annotator=spy, radar=False,
+        result, video, tmp_path / "trail.mp4", annotator=spy, radar=False, workers=1,
         progress=False,
     )  # fmt: skip
     assert spy.histories == [[], [0], [0, 2], [2, 4], [4, 6]]
@@ -1300,7 +1302,7 @@ def test_render_video_passes_the_trail_window_as_history(
     ]
     without = _HistorySpy()
     viz.render_video(
-        result, video, tmp_path / "plain.mp4", annotator=without, radar=False,
+        result, video, tmp_path / "plain.mp4", annotator=without, radar=False, workers=1,
         progress=False,
     )  # fmt: skip
     assert without.histories == [None] * 5
@@ -1342,7 +1344,7 @@ def test_render_video_windows_the_longer_of_the_annotator_and_radar_trails(
     annotator = _HistorySpy(trail_seconds=0.2)  # frames are 0.2 s apart
     radar = _RadarHistorySpy(trail_seconds=0.4)
     viz.render_video(
-        result, video, tmp_path / "tails.mp4", annotator=annotator, radar=radar,
+        result, video, tmp_path / "tails.mp4", annotator=annotator, radar=radar, workers=1,
         birds_eye=birds_eye, progress=False,
     )  # fmt: skip
     longer = [[f.index for f in result.window(f.index, 0.4)] for f in result]
@@ -1386,13 +1388,13 @@ def test_render_video_passes_each_frames_ball_carrier(
     carriers = [1, None, 2, 2, None]  # one per frame of result.frames
     spy = _CarrierSpy()
     viz.render_video(
-        result, video, tmp_path / "ring.mp4", annotator=spy, radar=False,
+        result, video, tmp_path / "ring.mp4", annotator=spy, radar=False, workers=1,
         progress=False, ball_carriers=carriers,
     )  # fmt: skip
     assert spy.carriers == carriers
     without = _CarrierSpy()
     viz.render_video(
-        result, video, tmp_path / "plain.mp4", annotator=without, radar=False,
+        result, video, tmp_path / "plain.mp4", annotator=without, radar=False, workers=1,
         progress=False,
     )  # fmt: skip
     assert without.carriers == [None] * 5
@@ -1835,7 +1837,12 @@ def test_render_video_deletes_a_partial_output(
     output = tmp_path / "annotated.mp4"
     with pytest.raises(RuntimeError, match="boom"):
         viz.render_video(
-            result, video, output, annotator=_FailingAnnotator(3), progress=False
+            result,
+            video,
+            output,
+            annotator=_FailingAnnotator(3),
+            workers=1,
+            progress=False,
         )
     assert not output.exists()
     with pytest.raises(RuntimeError, match="frame 20"):
@@ -1994,7 +2001,7 @@ def test_render_video_releases_the_writer_once_and_keeps_only_a_full_video(
         with pytest.raises(RuntimeError, match="boom"):
             viz.render_video(
                 result, video, output, annotator=_FailingAnnotator(fail_at),
-                progress=False,
+                workers=1, progress=False,
             )  # fmt: skip
         assert not output.exists()
     assert _CountingWriter.releases == 1
@@ -2018,6 +2025,184 @@ def test_show_augmentations_refuses_lines_datasets(tmp_path: Path) -> None:
     dataset = Dataset(Task.LINES, ["Middle line"], {"train": [sample]})
     with pytest.raises(ValueError, match="lines"):
         viz.show_augmentations(dataset, tv.augment.HorizontalFlip(p=1))
+
+
+# ------------------------------------------------------ render_video's threads
+class _RecordingWriter:
+    """Keeps the images handed to the encoder; ``fail_at`` breaks that write."""
+
+    images: list[np.ndarray] = []
+    seconds, fail_at = 0.0, None
+
+    def __init__(self, path: str, *args) -> None:
+        Path(path).touch()
+
+    def isOpened(self) -> bool:
+        return True
+
+    def write(self, image: np.ndarray) -> None:
+        if len(self.images) == self.fail_at:
+            raise RuntimeError("disk full")
+        time.sleep(self.seconds)
+        self.images.append(image.copy())
+
+    def release(self) -> None:
+        pass
+
+
+@pytest.fixture
+def recorder(monkeypatch) -> type[_RecordingWriter]:
+    for name, value in {"images": [], "seconds": 0.0, "fail_at": None}.items():
+        monkeypatch.setattr(_RecordingWriter, name, value)
+    monkeypatch.setattr(cv2, "VideoWriter", _RecordingWriter)
+    return _RecordingWriter
+
+
+class _UnevenAnnotator(viz.FrameAnnotator):
+    """Every other frame takes longer, so the next ones are drawn before it;
+    ``fail_at`` maps a video frame to the error drawing it raises."""
+
+    def __init__(self, fail_at: dict[int, str] | None = None, **kwargs) -> None:
+        super().__init__(**kwargs)
+        self.fail_at = fail_at or {}
+
+    def annotate(self, frame, frame_result, **kwargs):
+        time.sleep(0.03 if frame_result.index % 4 == 0 else 0)
+        if frame_result.index in self.fail_at:
+            raise RuntimeError(self.fail_at[frame_result.index])
+        return super().annotate(frame, frame_result, **kwargs)
+
+
+class _UnevenRadar(viz.PitchRadar):
+    """Every other frame takes longer, as with :class:`_UnevenAnnotator`."""
+
+    def draw(self, frame_result=None, *args, **kwargs):
+        time.sleep(0.03 if frame_result.index % 4 == 0 else 0)
+        return super().draw(frame_result, *args, **kwargs)
+
+
+@pytest.mark.parametrize("workers", [1, 3, None])
+@pytest.mark.parametrize("birds_eye", [False, True], ids=["overlay", "birds_eye"])
+def test_render_video_encodes_the_serially_drawn_frames_in_order(
+    result: PipelineResult, video: Path, tmp_path: Path, recorder, workers, birds_eye
+) -> None:
+    for frame_result in result:
+        _with_masks(frame_result)
+    annotator = _UnevenAnnotator(trail_seconds=0.4, style="video_game", draw_masks=True)
+    radar = _UnevenRadar(
+        trail_seconds=0.4, draw_visible_area=True, velocity_seconds=1.0
+    )
+    carriers = [1, None, 2, 3, 4]
+    velocities = tv_analysis.velocities(result)
+    viz.render_video(
+        result, video, tmp_path / "a.mp4", annotator=annotator, radar=radar,
+        birds_eye=birds_eye, ball_carriers=carriers, workers=workers, progress=False,
+    )  # fmt: skip
+    decoded = _read_all(video)[0]
+    assert len(recorder.images) == len(result.frames)
+    for image, frame_result, carrier, velocity in zip(
+        recorder.images, result, carriers, velocities, strict=True
+    ):
+        frame = decoded[frame_result.index]
+        history = result.window(frame_result.index, 0.4)
+        if birds_eye:
+            expected = radar.draw(
+                frame_result, frame=frame, history=history, velocities=velocity
+            )
+            image = image[: expected.shape[0], : expected.shape[1]]  # even padding
+        else:
+            expected = viz.overlay(
+                annotator.annotate(
+                    frame, frame_result, history=history, ball_carrier=carrier
+                ),
+                radar.draw(
+                    frame_result,
+                    history=history,
+                    frame_size=(W, H),
+                    velocities=velocity,
+                ),
+            )
+        np.testing.assert_array_equal(image, expected)
+
+
+def test_render_video_raises_the_first_failure_in_frame_order(
+    result: PipelineResult, video: Path, tmp_path: Path, recorder
+) -> None:
+    output = tmp_path / "a.mp4"
+    # Frame 6 fails while frame 4 is still being drawn.
+    annotator = _UnevenAnnotator({4: "frame 4", 6: "frame 6"})
+    with pytest.raises(RuntimeError, match="frame 4"):
+        viz.render_video(
+            result, video, output, annotator=annotator, workers=3, progress=False
+        )
+    assert not output.exists()
+    recorder.images.clear()
+    recorder.fail_at = 2
+    with pytest.raises(RuntimeError, match="disk full"):
+        viz.render_video(result, video, output, workers=3, progress=False)
+    assert not output.exists()
+
+
+def test_render_video_holds_few_frames_when_the_encoder_is_slow(
+    tmp_path: Path, recorder, monkeypatch
+) -> None:
+    n, workers, ahead = 40, 2, []
+
+    class Reader:
+        def __init__(self, path) -> None:
+            self.path, self.fps, self.size = Path(path), FPS, (W, H)
+
+        def frames(self, start=0, end=None, stride=1):
+            for index in range(start, end, stride):
+                ahead.append(index + 1 - len(recorder.images))
+                yield index, _frame()
+
+    monkeypatch.setattr(viz.video, "VideoReader", Reader)
+    recorder.seconds = 0.005
+    viz.render_video(
+        _empty_frames(*range(n)), "clip.mp4", tmp_path / "a.mp4", radar=False,
+        workers=workers, progress=False,
+    )  # fmt: skip
+    assert len(recorder.images) == n
+    assert max(ahead) <= 2 * workers + 2
+
+
+@pytest.mark.parametrize("workers", [0, 1.5, float("nan")])
+def test_render_video_rejects_workers(
+    result: PipelineResult, video: Path, tmp_path: Path, workers
+) -> None:
+    with pytest.raises(ValueError, match="workers must be a whole number >= 1"):
+        viz.render_video(result, video, tmp_path / "a.mp4", workers=workers)
+    assert not (tmp_path / "a.mp4").exists()
+
+
+def test_render_video_leaves_cpus_free(
+    result: PipelineResult, video: Path, tmp_path: Path, monkeypatch
+) -> None:
+    pools = []
+
+    class Pool(ThreadPoolExecutor):
+        def __init__(self, workers, name) -> None:
+            pools.append((name, workers))
+            super().__init__(workers, name)
+
+    monkeypatch.setattr(viz.video, "ThreadPoolExecutor", Pool)
+    for cpus, expected in ((None, 1), (1, 1), (4, 2), (64, viz.video.MAX_WORKERS)):
+        monkeypatch.setattr(viz.video.os, "process_cpu_count", lambda n=cpus: n)
+        viz.render_video(result, video, tmp_path / "a.mp4", progress=False)
+        assert pools.pop(0) == ("render-draw", expected)
+        assert pools.pop(0) == ("render-encode", 1)
+
+
+def test_rendering_warns_once_when_masks_are_missing(
+    result: PipelineResult, video: Path, tmp_path: Path, caplog
+) -> None:
+    with caplog.at_level("WARNING", logger="tactifoot_vision"):
+        viz.render_video(
+            result, video, tmp_path / "a.mp4", workers=4, progress=False,
+            annotator=viz.FrameAnnotator(draw_masks=True),
+        )  # fmt: skip
+    assert sum("no masks" in r.message for r in caplog.records) == 1
 
 
 def test_a_frame_whose_homography_is_the_prediction_is_labelled(
