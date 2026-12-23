@@ -417,6 +417,14 @@ examples/             one script per functional area
   load and give the same boxes (95% within 0.05 px), now clipped to the image.
   Training keeps rfdetr 1.3's defaults where later releases changed them
   (`grad_accum_steps=4`, the best epoch of the regular and the EMA weights).
+  On CUDA it predicts with a compiled copy of the network (`RFDETR.inference`,
+  a CUDA graph) in fp16 with float32 boxes (`fp16=False` keeps float32
+  throughout): 3.6 instead of 10 ms per frame for the base size on an RTX 4070
+  Ti SUPER, with mAP within noise and 99% of the box corners within 0.2 px on
+  1080p frames. The first `predict` compiles, about 3 s there and 14 s on a
+  T4, so a clip under about 400 frames takes longer than without it (100
+  frames: 4.1 instead of 2.2 s). Training discards the copy and the next
+  `predict` compiles the new weights. The CPU runs the network as it is.
 * `Model.train` picks the run folder (`output_dir/name`, then `name2`, ... unless
   `exist_ok=True`) and hands it to the backend, which exports the dataset into it.
   An `exist_ok=True` re-run deletes the previous run's `results.csv` /
