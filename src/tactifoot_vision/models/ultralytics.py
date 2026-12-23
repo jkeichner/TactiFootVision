@@ -72,7 +72,8 @@ class _UltralyticsModel(Model):
                   resized to ``imgsz``, by default the size the checkpoint
                   was trained at.
             fp16: predict in half precision on CUDA; ``False`` keeps float32, as
-                on every other device. Training is not affected.
+                on every other device. Training is not affected, and an
+                exported model keeps the precision it was exported in.
             device: ``"cpu"``, ``"cuda"``, ``"cuda:1"``, ...; ``None`` picks CUDA if available.
         """
         self.iou = iou
@@ -93,7 +94,8 @@ class _UltralyticsModel(Model):
                 f"{weights} is a {model.task!r} checkpoint but {type(self).__name__} "
                 f"needs a {self.task.value!r} one"
             )
-        _decode_boxes_in_float32(model.model)
+        if _is_network(model.model):
+            _decode_boxes_in_float32(model.model)
         self._yolo = model
 
     @property
@@ -110,7 +112,8 @@ class _UltralyticsModel(Model):
             "device": self.device,
             "verbose": False,
         }
-        if self.fp16 and self.device.startswith("cuda"):
+        on_cuda = self.device.startswith("cuda")
+        if self.fp16 and on_cuda and _is_network(self._yolo.model):
             options["quantize"] = 16
         size = self.imgsz
         shift = np.zeros(2, np.float32)
@@ -419,6 +422,13 @@ class YOLODetector(_UltralyticsModel):
         return self._apply_class_conf(detections)
 
 
+def _is_network(model: Any) -> bool:
+    """Whether Ultralytics holds a PyTorch network; of an exported model it holds the path."""
+    from torch import nn
+
+    return isinstance(model, nn.Module)
+
+
 def _decode_boxes_in_float32(network: Any) -> None:
     """Make a network that predicts in fp16 compute its boxes in float32.
 
@@ -427,13 +437,11 @@ def _decode_boxes_in_float32(network: Any) -> None:
     edge moves in steps of 1.5 px of a 1080p frame. The distances the head
     predicts are small numbers, so from them on float32 costs nothing.
     """
-    from torch import nn
     from ultralytics.nn.modules import Detect
 
-    if isinstance(network, nn.Module):  # an exported model is only a path
-        for module in network.modules():
-            if isinstance(module, Detect):
-                module.dfl.register_forward_hook(_to_float32)
+    for module in network.modules():
+        if isinstance(module, Detect):
+            module.dfl.register_forward_hook(_to_float32)
 
 
 def _to_float32(_module: Any, _inputs: Any, output: Any) -> Any:

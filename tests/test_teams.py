@@ -99,6 +99,19 @@ def test_classifier_with_umap():
     )
 
 
+@pytest.mark.parametrize(
+    ("options", "compiles"),
+    [({}, 1), ({"max_fit_samples": 10}, 0), ({"reducer": None}, 0)],
+)
+def test_warm_up_compiles_only_what_the_fit_will_use(monkeypatch, options, compiles):
+    from tactifoot_vision.teams import classifier as module
+
+    calls = []
+    monkeypatch.setattr(module, "_compile_umap", lambda: calls.append("umap"))
+    TeamClassifier(MeanColorEmbedder(), **options).warm_up()
+    assert calls == ["umap"] * compiles
+
+
 def test_warm_up_transforms_points_umap_has_not_seen(monkeypatch):
     """UMAP answers for the array it was fitted on without computing, so that would compile nothing."""
     import umap

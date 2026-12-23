@@ -383,7 +383,7 @@ examples/             one script per functional area
   instead of 14 ms per frame for YOLO11l at 1280 on an RTX 4070 Ti SUPER, with
   mAP and recall within noise on SoccerNet GSR valid. The boxes are decoded in
   float32, because Ultralytics' fp16 decoding moves them in steps of up to
-  1.5 px of a 1080p frame.
+  1.5 px of a 1080p frame. An exported model keeps its own precision.
 * `lines` (`PitchLineModel`, ADR 0005): a ResNet encoder and an FPN decoder
   to stride 2 or 4 (`backbone`, `stride`, `width` shape a new network; a
   checkpoint carries its own), 20 heatmaps, one per `PitchMarking`.
@@ -669,8 +669,9 @@ examples/             one script per functional area
   At most `FRAMES_IN_FLIGHT` frames are held at once. An error in a stage, or
   Ctrl-C, stops the run once the calls under way return, and no thread is
   left. A custom model, tracker or embedder is therefore called from a thread
-  of its own, always the same one within a run; torch's per-thread modes
-  (`no_grad`, `autocast`) set around `run` do not reach it there.
+  of its own, always the same one within a run, and must not write to the
+  frame, which other stages read; torch's per-thread modes (`no_grad`,
+  `autocast`) set around `run` do not reach it there.
   The first UMAP fit of a process compiles for about 7 s; once a run has
   enough crops for UMAP, `TeamClassifier.warm_up` does that on a thread
   during the pass, which saves about 4 s and changes no team.

@@ -162,9 +162,11 @@ class TeamClassifier:
 
         For a caller with other work to do meanwhile: ``Pipeline.run`` calls it
         on a thread during the video pass. It changes neither the classifier
-        nor its results, and does nothing without UMAP.
+        nor its results, and does nothing when the fit will not use UMAP. The
+        neighbour search UMAP takes from 4096 crops on still compiles in the fit.
         """
-        if self.reducer == Reducer.UMAP:
+        most = self.max_fit_samples
+        if self.reducer == Reducer.UMAP and (most is None or most >= MIN_UMAP_SAMPLES):
             _compile_umap()
 
     def _fit_umap(self, features: np.ndarray) -> np.ndarray:

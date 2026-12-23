@@ -119,7 +119,9 @@ class Fit(HomographyEstimator):
         self.stage = stage
 
     def update(self, points, frame_size):
-        self.stage(self._frame)
+        # Lines moved frame t's points by 0.7 t
+        first = line_points(FRAME_TO_PITCH, (WIDTH, HEIGHT)).xy[0, 0]
+        self.stage(round(float(points.xy[0, 0] - first) / 0.7))
         return super().update(points, frame_size)
 
 
@@ -252,25 +254,85 @@ def test_ctrl_c_stops_the_run_and_leaves_no_thread(video):
     assert max(t for _, t in log) < FRAMES - 1
 
 
-@pytest.mark.parametrize(("end", "warmed_up"), [(12, 1), (4, 0)])
-def test_umap_is_compiled_during_the_pass_once_there_are_crops_for_it(
-    video, monkeypatch, end, warmed_up
+def test_ctrl_c_while_the_stages_end_waits_for_them_too():
+    def interrupt() -> None:
+        time.sleep(0.1)  # by now the main thread waits for this call
+        signal.pthread_kill(threading.main_thread().ident, signal.SIGINT)
+        time.sleep(0.1)
+
+    with pytest.raises(KeyboardInterrupt), module._Stages() as stages:
+        stages.submit("slow", interrupt)
+    assert _pipeline_threads() == []
+
+
+@pytest.mark.parametrize(
+    ("end", "per_track", "fitted_before", "warmed_up"),
+    [
+        (12, 20, False, 1),
+        (4, 20, False, 0),  # 8 crops
+        (12, 2, False, 0),  # 24 crops, of which 8 are kept
+        (12, 20, True, 0),  # keeps its earlier fit
+    ],
+)
+def test_umap_is_compiled_during_the_pass_when_the_fit_will_use_it(
+    video, monkeypatch, end, per_track, fitted_before, warmed_up
 ):
-    # 4 players in every second frame: 24 crops after 12 frames, 8 after 4
+    # 4 players in every second frame: 24 crops after 12 frames
     monkeypatch.setattr(module, "MIN_UMAP_SAMPLES", 10)
-    calls, fit = [], TeamClassifier.fit_embeddings
+    started = threading.Event()
+    threads = []
 
-    def spy_fit(self, embeddings):
-        calls.append("fit")
-        return fit(self, embeddings)
+    def spy(self):
+        threads.append(threading.current_thread().name)
+        started.set()
 
-    def spy_warm_up(self):
-        calls.append(threading.current_thread().name)
+    def act(stage, t):
+        if warmed_up and (stage, t) == ("fit", 11):
+            assert started.wait(5), "the warm-up waited for the end of the pass"
 
-    monkeypatch.setattr(TeamClassifier, "fit_embeddings", spy_fit)
-    monkeypatch.setattr(TeamClassifier, "warm_up", spy_warm_up)
-    _pipeline([]).run(video, end=end, progress=False)
-    assert calls == ["pipeline-teams_0"] * warmed_up + ["fit"]
+    monkeypatch.setattr(TeamClassifier, "warm_up", spy)
+    pipeline = _pipeline([], act)
+    pipeline.team_samples_per_track = per_track
+    if fitted_before:
+        pipeline.refit_teams = False
+        pipeline.team_classifier.fit_embeddings(np.eye(4, 3))
+    pipeline.run(video, end=end, progress=False)
+    assert threads == ["pipeline-teams_0"] * warmed_up
+
+
+def test_an_error_while_umap_compiles_stops_the_run(video, monkeypatch):
+    monkeypatch.setattr(module, "MIN_UMAP_SAMPLES", 4)
+
+    def fail(self):
+        raise StageError("warm-up")
+
+    monkeypatch.setattr(TeamClassifier, "warm_up", fail)
+    log: list = []
+    with pytest.raises(StageError, match="warm-up"):
+        _pipeline(log, slow=0.02).run(video, progress=False)
+    assert _pipeline_threads() == []
+    assert max(t for _, t in log) < FRAMES - 1
+
+
+def test_an_error_in_a_warm_up_that_outlasts_the_pass_reaches_the_caller(
+    video, monkeypatch
+):
+    monkeypatch.setattr(module, "MIN_UMAP_SAMPLES", 4)
+    last_frame_done = threading.Event()
+
+    def fail(self):
+        assert last_frame_done.wait(5)
+        time.sleep(0.1)
+        raise StageError("warm-up")
+
+    def act(stage, t):
+        if (stage, t) == ("fit", FRAMES - 1):
+            last_frame_done.set()
+
+    monkeypatch.setattr(TeamClassifier, "warm_up", fail)
+    with pytest.raises(StageError, match="warm-up"):
+        _pipeline([], act).run(video, progress=False)
+    assert _pipeline_threads() == []
 
 
 def test_a_slow_stage_does_not_pile_up_frames(video, monkeypatch):

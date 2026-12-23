@@ -794,6 +794,9 @@ class _FakeResizePredictor:
     overrides = {"imgsz": 32}  # the size the checkpoint was trained at
 
     def __init__(self):
+        import torch
+
+        self.model = torch.nn.Module()
         self.images, self.calls = [], []
 
     def predict(self, image, **options):
@@ -828,44 +831,55 @@ def test_the_letterbox_gives_ultralytics_the_frame_unchanged(monkeypatch):
 
 
 @pytest.mark.parametrize(
-    ("device", "options", "quantize"),
+    ("device", "options", "exported", "quantize"),
     [
-        ("cuda", {}, 16),
-        ("cuda:1", {}, 16),
-        ("cuda", {"fp16": False}, None),
-        ("cpu", {}, None),
+        ("cuda", {}, False, 16),
+        ("cuda:1", {}, False, 16),
+        ("cuda", {"fp16": False}, False, None),
+        ("cpu", {}, False, None),
+        ("cuda", {}, True, None),
     ],
 )
-def test_yolo_predicts_in_fp16_on_cuda_only(monkeypatch, device, options, quantize):
+def test_yolo_predicts_in_fp16_on_cuda_only(
+    monkeypatch, device, options, exported, quantize
+):
     predictor = _FakeResizePredictor()
+    if (
+        exported
+    ):  # Ultralytics then holds the path, and its boxes have no float32 decode
+        predictor.model = "detector.torchscript"
     model = _detector_with(monkeypatch, predictor, **options)
     model.device = device
     model(np.zeros((48, 64, 3), np.uint8))
     assert predictor.calls[-1].get("quantize") == quantize
 
 
-def test_boxes_of_an_fp16_network_keep_fractions_of_a_pixel():
+def test_boxes_of_an_fp16_network_keep_fractions_of_a_pixel(tmp_path):
     """Decoded in fp16, a coordinate past 1024 is a whole number of pixels."""
     import torch
-    from ultralytics.nn.modules import Detect
-
-    from tactifoot_vision.models.ultralytics import _decode_boxes_in_float32
+    from ultralytics import YOLO
 
     torch.manual_seed(0)
-    head = Detect(nc=2, ch=(8,)).eval()
-    head.stride = torch.tensor([8.0])
-    features = torch.randn(1, 8, 2, 160)  # 160 cells of 8 px: 1280 px wide
+    # The smallest YOLO: one convolution to a grid of 8 px cells, and the head.
+    (tmp_path / "tiny.yaml").write_text(
+        "nc: 2\nbackbone: [[-1, 1, Conv, [8, 3, 8]]]\nhead: [[[0], 1, Detect, [nc]]]\n"
+    )
+    YOLO(tmp_path / "tiny.yaml").save(tmp_path / "detector.pt")
 
-    def centres(network):
+    def centres(network, dtype):
+        network = copy.deepcopy(network).eval().to(dtype)
         with torch.inference_mode():
-            return network([features.to(next(network.parameters()).dtype)])[0][0, 0]
+            image = 50 * torch.randn(1, 3, 32, 1280, generator=torch.manual_seed(0))
+            return network(image.to(dtype))[0][0, 0].float().numpy()
 
-    # A head keeps the anchors of its first call: a fresh one per precision.
-    half, fixed = copy.deepcopy(head).half(), copy.deepcopy(head).half()
-    _decode_boxes_in_float32(fixed)
-    exact = centres(head)
-    assert (centres(half)[exact > 1024] % 1 == 0).all()
-    np.testing.assert_allclose(centres(fixed).numpy(), exact.numpy(), atol=0.1)
+    plain = YOLO(tmp_path / "detector.pt").model
+    ours = YOLODetector(tmp_path / "detector.pt", device="cpu")._yolo.model
+    exact = centres(plain, torch.float32)
+    right = exact > 1030
+    assert np.abs(exact[right] - exact[right].round()).max() > 0.3
+    assert (centres(plain, torch.float16)[right] % 1 == 0).all()
+    np.testing.assert_allclose(centres(ours, torch.float16), exact, atol=0.1)
+    np.testing.assert_array_equal(centres(ours, torch.float32), exact)
 
 
 @pytest.mark.parametrize("recorded", [None, [640, 384]])

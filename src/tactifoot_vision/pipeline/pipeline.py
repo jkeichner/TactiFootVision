@@ -232,10 +232,13 @@ class Pipeline:
         The detector, the line model, the tracker, the homography estimator
         and the team embedder each run on a thread of their own, on different
         frames at once; each still gets the frames one at a time and in order,
-        so the result is that of a serial pass. At most ``FRAMES_IN_FLIGHT``
-        frames are held. An error in any of them, or Ctrl-C, ends the run
-        when the calls under way return (in a process's first run with UMAP
-        that can take the 7 s it compiles) and leaves no thread.
+        so the result is that of a serial pass. They share a frame's array: a
+        model or tracker of your own must not write to it, and a
+        ``VideoReader`` of your own must yield a new one per frame. At most
+        ``FRAMES_IN_FLIGHT`` frames are held. An error in any stage, or Ctrl-C,
+        ends the run when the calls under way return (in a process's first run
+        with UMAP that can take the 7 s it compiles) and leaves no thread; a
+        second Ctrl-C does not wait for them.
         """
         reader = video if isinstance(video, VideoReader) else VideoReader(video)
         check_frame_range(start, end, stride)
@@ -264,19 +267,25 @@ class Pipeline:
                 unit="frame",
             ) as bar,
         ):
-            to_warm_up = self.team_classifier
+            classifier = self.team_classifier
+            fits_teams = classifier is not None and (
+                self.refit_teams or not classifier.is_fitted
+            )
+            warm_up: Future[None] | None = None
 
             def finish_oldest() -> None:
-                nonlocal to_warm_up
+                nonlocal warm_up
                 # raises what any stage of the frame raised
                 result, frame_keys = in_flight.popleft().result()
                 frames.append(result)
                 keys.append(frame_keys)
                 bar.update()
+                if warm_up is not None:
+                    if warm_up.done():
+                        warm_up.result()  # raises what it raised
                 # Not before: a run with fewer crops uses no UMAP.
-                if to_warm_up is not None and samples.added >= MIN_UMAP_SAMPLES:
-                    stages.submit("teams", to_warm_up.warm_up)
-                    to_warm_up = None
+                elif fits_teams and samples.stored >= MIN_UMAP_SAMPLES:
+                    warm_up = stages.submit("teams", classifier.warm_up)
 
             for position, (index, frame) in enumerate(
                 reader.frames(start=start, end=end, stride=stride)
@@ -290,6 +299,8 @@ class Pipeline:
                     finish_oldest()
             while in_flight:
                 finish_oldest()
+            if warm_up is not None:
+                warm_up.result()
         logger.info("Processed %d frames of %s", len(frames), reader.path)
         if len(frames) < total:
             logger.warning(
@@ -520,7 +531,16 @@ class _Stages:
     def __enter__(self) -> Self:
         return self
 
-    def __exit__(self, *_: object) -> None:
+    def __exit__(self, error: type[BaseException] | None, *_: object) -> None:
+        try:
+            self._end()
+        except KeyboardInterrupt:
+            # A first Ctrl-C can land here too, and waits; a second one gives up.
+            if error is not KeyboardInterrupt:
+                self._end()
+            raise
+
+    def _end(self) -> None:
         # Cancel everywhere before waiting: a stage may wait for another's future.
         for pool in self._pools.values():
             pool.shutdown(wait=False, cancel_futures=True)
@@ -541,7 +561,7 @@ class _TeamSamples:
     by_key: dict[int, list[np.ndarray]] = field(default_factory=dict)
     offered: Counter[int] = field(default_factory=Counter)
     seen: set[int] = field(default_factory=set)
-    added: int = 0  # embeddings taken in so far, replaced ones included
+    stored: int = 0  # embeddings held, over all keys
     next_untracked: int = -1  # untracked detections get unique negative keys
     _pending: dict[int, int] = field(default_factory=dict)  # key -> slot to fill
     _rng: np.random.Generator = field(default_factory=lambda: np.random.default_rng(0))
@@ -564,11 +584,11 @@ class _TeamSamples:
         rows = self.by_key.setdefault(key, [])
         slot = self._pending.pop(key, len(rows))
         value = np.asarray(embedding, dtype=np.float16)
-        self.added += 1
         if slot < len(rows):
             rows[slot] = value
         else:
             rows.append(value)
+            self.stored += 1
 
     @property
     def keys(self) -> list[int]:
