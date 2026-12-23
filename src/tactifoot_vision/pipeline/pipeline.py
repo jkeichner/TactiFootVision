@@ -9,6 +9,7 @@ from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Self
+from weakref import WeakSet
 
 import numpy as np
 import supervision as sv
@@ -238,8 +239,8 @@ class Pipeline:
         ``VideoReader`` of your own must yield a new one per frame. At most
         ``FRAMES_IN_FLIGHT`` frames are held. An error in any stage, or Ctrl-C,
         ends the run when the calls under way return (in a process's first run
-        with UMAP that can take the 7 s it compiles) and leaves no thread; a
-        second Ctrl-C does not wait for them.
+        with UMAP that can take the 7 s it compiles) and leaves no thread at
+        work; a second Ctrl-C does not wait for them.
         """
         reader = video if isinstance(video, VideoReader) else VideoReader(video)
         check_frame_range(start, end, stride)
@@ -524,13 +525,16 @@ class _Stages:
     def __init__(self) -> None:
         self._pools: dict[str, ThreadPoolExecutor] = {}
         self._threads: list[threading.Thread] = []
+        self._futures: WeakSet[Future[Any]] = WeakSet()
 
     def submit[T](self, stage: str, work: Callable[..., T], *args: Any) -> Future[T]:
         if stage not in self._pools:
             self._pools[stage] = ThreadPoolExecutor(
                 1, f"pipeline-{stage}", initializer=self._sign_in
             )
-        return self._pools[stage].submit(work, *args)
+        future = self._pools[stage].submit(work, *args)
+        self._futures.add(future)
+        return future
 
     def _sign_in(self) -> None:
         # A pool notes a thread only after starting it, and Ctrl-C can come in
@@ -550,9 +554,10 @@ class _Stages:
             raise
 
     def _end(self) -> None:
-        # Cancel everywhere before waiting: a stage may wait for another's future.
-        for pool in self._pools.values():
-            pool.shutdown(wait=False, cancel_futures=True)
+        # Cancel everything before waiting: a stage may wait for another's future.
+        # The pools' own cancel_futures can lose one when Ctrl-C comes meanwhile.
+        for future in list(self._futures):
+            future.cancel()
         for pool in self._pools.values():
             pool.shutdown()
         for thread in self._threads:

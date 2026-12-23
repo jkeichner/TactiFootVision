@@ -4,6 +4,7 @@ import signal
 import threading
 import time
 import weakref
+from concurrent.futures import Future
 
 import cv2
 import numpy as np
@@ -277,6 +278,40 @@ def test_ctrl_c_while_the_stages_end_waits_for_them_too():
     with pytest.raises(KeyboardInterrupt), module._Stages() as stages:
         stages.submit("slow", interrupt)
         body_done.set()
+    assert _pipeline_threads() == []
+
+
+def test_ctrl_c_while_waiting_calls_are_cancelled_cannot_hang_the_exit(monkeypatch):
+    cancel, interrupted, rescued = Future.cancel, [], []
+
+    def interrupted_once(future):
+        if not interrupted and threading.current_thread() is threading.main_thread():
+            interrupted.append(future)
+            raise KeyboardInterrupt
+        return cancel(future)
+
+    monkeypatch.setattr(Future, "cancel", interrupted_once)
+    running, never = threading.Event(), threading.Event()
+
+    def detect() -> None:
+        running.set()
+        never.wait(0.2)
+
+    with pytest.raises(KeyboardInterrupt), module._Stages() as stages:
+        stages.submit("detect", detect)
+        waiting = stages.submit("detect", detect)
+        stages.submit("track", waiting.result)
+
+        def rescue() -> None:  # so that a hang is a failure and not a hung suite
+            rescued.append(waiting)
+            cancel(waiting)
+
+        watchdog = threading.Timer(3, rescue)
+        watchdog.start()
+        assert running.wait(5)
+        raise StageError("the video")
+    watchdog.cancel()
+    assert interrupted and not rescued
     assert _pipeline_threads() == []
 
 
