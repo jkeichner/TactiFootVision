@@ -43,7 +43,7 @@ It runs on open data, the same from a checkout and on Google Colab:
 Both runs are short demonstrations of the interface, not models for real
 matches. **On Colab**, pick a GPU first (Runtime, Change runtime type, T4
 GPU); the notebook then takes about ten minutes. The RF-DETR cells run only
-where the `rfdetr` extra is installed, which Colab's runtime is not (see
+where the `rfdetr` extra is installed, which the first cell leaves out (see
 below).
 
 The demo data needs your own free Hugging Face token, as a Colab secret
@@ -176,11 +176,10 @@ for option in ({"epoch": 5}, {"batch": 8}):
 ### RF-DETR
 
 RF-DETR trains through the same interface. Its cells run only where the
-`rfdetr` extra is installed: the extra pins numpy and transformers below the
-versions Colab ships, so on Colab they print one line and skip, and a local
-environment with the extra (`pip install "tactifoot-vision[rfdetr]"`, or
-`uv sync --extra rfdetr` in a checkout) runs them. The saved outputs of this
-notebook come from such a run.
+`rfdetr` extra is installed; without it they print one line and skip. Install
+it with `pip install "tactifoot-vision[rfdetr]"` (`uv sync --extra rfdetr` in
+a checkout) and restart the kernel. The saved outputs of this notebook come
+from a run with the extra.
 """)
     nb.code(RFDETR_GUARD)
     nb.md("""
@@ -195,9 +194,9 @@ out of the notebook (`rfdetr_log.show()` prints it).
     nb.code("""
 %%capture rfdetr_log
 if has_rfdetr:
-    # RF-DETR suggests optimize_for_inference() on its first prediction and torch warns
-    # about a meshgrid argument inside RF-DETR; both are benign here.
-    logging.getLogger("rfdetr.detr").addFilter(lambda record: "not optimized for inference" not in record.getMessage())
+    # RF-DETR logs every checkpoint it opens and suggests a faster model on its first
+    # prediction, and torch warns about a meshgrid argument inside it; all benign here.
+    logging.getLogger("rf-detr").setLevel(logging.ERROR)
     warnings.filterwarnings("ignore", message="torch.meshgrid")
     rfdetr = tv.load_model(ModelType.RFDETR, size="base")
     rfdetr_run = rfdetr.train(dataset.subset({Split.TRAIN: 100, Split.VALID: 20}, seed=0), config,

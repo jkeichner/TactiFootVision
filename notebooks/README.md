@@ -87,9 +87,8 @@ Nothing is read from local data or weights, and nothing is tracked by git
 
 Two parts are optional, and without them their cells say so and skip:
 
-- RF-DETR (`03`, `04`) needs the `rfdetr` extra (`uv sync --extra rfdetr` in a
-  checkout). It is not installed on Colab, where it would downgrade numpy and
-  transformers.
+- RF-DETR (`03`, `04`) needs the `rfdetr` extra: `uv sync --extra rfdetr` in a
+  checkout, `%pip install "tactifoot-vision[rfdetr]"` and a kernel restart on Colab.
 - The SAM2 tracker (`04`, `05`) needs a GPU and `uv sync --extra sam2` in a checkout,
   or, on Colab, the optional install cell (set `INSTALL_SAM2 = True`), which fetches the SAM2 repository and
   its `sam2.1_hiera_tiny.pt` checkpoint.

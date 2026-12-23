@@ -405,12 +405,16 @@ examples/             one script per functional area
   without a manifest, is refused. Loader workers start with `spawn` (a
   forked worker can deadlock in OpenCV once the parent used its threads).
   `TrainResult.metrics` holds `loss` and `valid_loss`.
-* `rfdetr`: RF-DETR (`size` option: nano/small/medium/base/large); training
-  exports with `to_coco`; class names come from the checkpoint.
+* `rfdetr`: RF-DETR (`size` option: nano/small/medium/base/large, and
+  `large-legacy`, which was `large` before rfdetr 1.4); training exports with
+  `to_coco`; class names come from the checkpoint. Checkpoints of rfdetr 1.3
+  load and give the same boxes (95% within 0.05 px), now clipped to the image.
+  Training keeps rfdetr 1.3's defaults where later releases changed them
+  (`grad_accum_steps=4`, the best epoch of the regular and the EMA weights).
 * `Model.train` picks the run folder (`output_dir/name`, then `name2`, ... unless
   `exist_ok=True`) and hands it to the backend, which exports the dataset into it.
   An `exist_ok=True` re-run deletes the previous run's `results.csv` /
-  `log.txt` first, so history and metrics describe that run only.
+  `metrics.csv` first, so history and metrics describe that run only.
 * `TrainConfig.progress` (default on) replaces Ultralytics' console log, sized
   for a terminal and unreadable in a notebook cell, with one `tqdm.auto` bar
   over every batch of the run: epoch, training loss, and the validation mAP50
@@ -440,6 +444,10 @@ examples/             one script per functional area
   per-class table `per_class`, via `supervision.metrics`). Same numbers for
   every backend, so YOLO and RF-DETR compare fairly (scores on a clip-grouped
   split and their limits: `docs/research/football-yolo-clean-split.md`).
+  With supervision 0.34, required since December 2026, the mAP is COCO's.
+  Version 0.25 gave the same detections 0.002 to 0.013 mAP50-95 less in our
+  measurements, but did not count false positives on images without objects.
+  Compare only scores from the same version.
   A `lines` model has no dataset metric (`evaluate` says so): `evaluate_lines(model, clips,
   smooth=True, estimator=None, independent_frames=False)` runs it and a
   `HomographyEstimator` over labelled clips (then `smooth_homographies` when
@@ -561,10 +569,15 @@ examples/             one script per functional area
 
 ### Inference (`tv.tracking`, `tv.teams`, `tv.pipeline`)
 
-* `ByteTrackTracker` (supervision ByteTrack), `SAM2Tracker` (segment-anything-2-real-time
-  camera predictor with detector-driven re-seeding of new objects). Detections
-  overlapping a tracked box never become new tracks; a track whose mask is
-  empty on a re-seed frame loses its id.
+* `ByteTrackTracker` (ByteTrack as supervision had it until 0.31, run by the
+  `trackers` package's `BoTSORTTracker` without camera motion compensation).
+  Against supervision's on the same detections of SoccerNet's 49 test clips:
+  HOTA 59.4 (58.8), IDF1 66.3 (66.1), ID switches 3438 (3454). With all people
+  scored as one class it switches more, 2888 (2720), 3.4 ± 1.4 a clip.
+* `SAM2Tracker` (segment-anything-2-real-time camera predictor with
+  detector-driven re-seeding of new objects). Detections overlapping a tracked
+  box never become new tracks; a track whose mask is empty on a re-seed frame
+  loses its id.
   On CUDA, SAM2 runs under bf16 autocast where the GPU has bf16 natively and under
   fp16 autocast elsewhere (SAM2 itself always stores its mask memory in bf16).
   Set it up with the `sam2` extra, a clone of
@@ -656,8 +669,10 @@ examples/             one script per functional area
   `track_embedding_samples` their number, so a post-process
   (`assign_roles`) can compare kits without the video. `PipelineResult.load`
   refuses a result saved before results kept them.
-  `FrameResult.ball_candidates` keeps every ball detection of the frame,
-  best confidence first, with its `pitch_xy`; `ball` is the chosen one: the
+  `FrameResult.ball_candidates` keeps the ball detections of the frame
+  whose longer side is at most `Pipeline(ball_max_side=45)` pixels at 1080p
+  (scaled by the frame height; `None` keeps all; larger "balls" are mostly
+  people), best confidence first, with `pitch_xy`; `ball` is the chosen one: the
   best candidate, until `track_ball` chooses another. The tables and
   freeze frames export `ball` only, so they keep one ball row per frame,
   with an `interpolated` flag.
@@ -689,8 +704,11 @@ examples/             one script per functional area
   units to metres of a 105 x 68 m pitch.
 * `track_ball(result, ...)` (`pipeline/ball.py`, registered as
   `track_ball`) chooses one ball per frame among the candidates: it drops
-  candidates that are weak, static, on a painted spot of `result.pitch` or
-  matching a person's box (RF-DETR scores every box in every class), follows
+  candidates that are weak, on a painted spot of `result.pitch`, matching a
+  person's box (RF-DETR scores every box in every class) or, with a
+  `static_window`, static (off by default: it also drops the live ball at
+  rest before a set piece; 20 s suits footage with spare balls lying
+  around, which may otherwise start the track), follows
   the ball with a constant-velocity gate on the pitch, restarts only on a
   confident candidate after `restart_after`, removes outliers (far from the
   balls on both sides, or weak and alone) and fills gaps of up to `max_gap`,
@@ -699,6 +717,27 @@ examples/             one script per functional area
   pitch units are scaled to a 105 x 68 m pitch, so 120 x 80 works the same.
   Frames with no ball chosen get an empty `ball`. Positions are on the pitch
   plane; an airborne ball's is displaced (no ball height).
+  The defaults (`min_confidence` 0.05, `restart_confidence` 0.15, `gate` 3 m
+  + 65 m/s, `max_gap` 2 s, no static test) were tuned on games 2 and 3 of
+  SoccerNet GSR valid with the keypoint homography of the time
+  (`results_reports/ball_detection/04` and `09` on `research/ball-detection`)
+  and checked with the line-network homography on all 58 clips of the split:
+  YOLO11l at 1280, `ball_max_side` 45, every 5th frame with one labelled ball
+  on the pitch, paired 95% intervals over clips. They place the ball within
+  5 m in 86.0% of the frames, against 60.4% for the earlier defaults without
+  the size limit (+25.6 pp [+20.7, +30.4]) and 65.5% for the most confident
+  candidate from 0.15 (+20.5 pp [+14.6, +26.3]). On game 5, outside the
+  tuning: 92.5%, 75.7% and 83.8%. The cost is more wrong balls: 7.5% of all
+  frames have one more than 5 m off, against 5.0% for the earlier defaults.
+  Among the placed balls that is 8.0% against 7.7%, but on game 5 5.2%
+  against 1.6% (+3.6 pp [+1.6, +5.5]), so expect less precision on a new
+  match. With the size limit too, the earlier defaults are wrong in 1.4% of
+  all frames and right in 61.1%. A fifth of the frames get a filled-in ball,
+  17% of those more than 5 m off (`interpolated` marks them). The size limit
+  helps on games 2 and 3 and changes nothing on game 5. The intervals cover clips of three games
+  only. The defaults expect weak ball candidates from the detector
+  (`class_conf={"ball": 0.05}`); one that stops at 0.3 gives 81.4%, with 4.0%
+  of all frames wrong.
 * `smooth_homographies(result, accel_m=None, meas_m=None, gate_chi2=None, reset_after=None, max_gap=None, rate_hz=None)`
   (`pipeline/homographies.py`, registered as `smooth_homographies`; ADR 0005)
   is the temporal filter's whole-video pass. Its settings default to the

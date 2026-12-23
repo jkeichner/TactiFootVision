@@ -7,8 +7,8 @@ instead (see :func:`_label_names`) and returns ``class_id`` as an index into
 :attr:`RFDETRDetector.class_names`, like the YOLO backends.
 """
 
-import json
 import logging
+import warnings
 from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
@@ -38,6 +38,8 @@ SIZES: dict[str, tuple[str, str]] = {
     "medium": ("RFDETRMedium", "RFDETRMediumConfig"),
     "base": ("RFDETRBase", "RFDETRBaseConfig"),
     "large": ("RFDETRLarge", "RFDETRLargeConfig"),
+    # What "large" was before rfdetr 1.4 (560 px, DINOv2 base).
+    "large-legacy": ("RFDETRLargeDeprecated", "RFDETRLargeDeprecatedConfig"),
 }
 
 
@@ -55,7 +57,7 @@ _ARCHITECTURE_FIELDS = (
 
 @MODELS.register(ModelType.RFDETR)
 class RFDETRDetector(Model):
-    """RF-DETR box detector (sizes nano, small, medium, base, large).
+    """RF-DETR box detector (sizes nano, small, medium, base, large, large-legacy).
 
     ``weights=None`` loads the library's COCO-pretrained weights for ``size``
     (downloaded once to ``~/.cache/tactifoot_vision/rfdetr``); a path loads a fine-tuned
@@ -89,15 +91,16 @@ class RFDETRDetector(Model):
         Args:
             weights: checkpoint path, a hosted RF-DETR weight name
                 (``"rf-detr-base.pth"``) or ``None`` for the COCO weights of ``size``.
-            size: architecture: nano, small, medium, base or large. ``None`` reads
-                it from a fine-tuned checkpoint and means base for pretrained weights.
+            size: architecture: nano, small, medium, base, large or large-legacy
+                (the large model of rfdetr before 1.4). ``None`` reads it from a
+                fine-tuned checkpoint and means base for pretrained weights.
             conf: minimum confidence of returned objects.
             class_conf: minimum confidence per class name, replacing ``conf``
                 for those classes, e.g. ``{"ball": 0.05}`` so that weak ball
                 candidates are kept.
             resolution: square input size; ``None`` uses the checkpoint's training
                 resolution. Must be a multiple of patch size x windows (56 for
-                base/large, 32 for the others).
+                base/large-legacy, 32 for the others).
             device: ``"cpu"``, ``"cuda"`` or ``"mps"``; ``None`` picks CUDA if available.
         """
         if size is not None and size not in SIZES:
@@ -112,7 +115,7 @@ class RFDETRDetector(Model):
         require_extra("rfdetr", "rfdetr")
         import rfdetr
         import rfdetr.config
-        from rfdetr.util.coco_classes import COCO_CLASSES
+        from rfdetr.assets.coco_classes import COCO_CLASSES
 
         if weights is None:
             weights = _default(
@@ -134,11 +137,16 @@ class RFDETRDetector(Model):
             raise ValueError(
                 f"RF-DETR {self.size} needs a resolution divisible by {block}, got {resolution}"
             )
-        self._rf = getattr(rfdetr, detector_name)(
-            pretrain_weights=str(path),
-            resolution=resolution,
-            device=_rfdetr_device(self.device),
-        )
+        with warnings.catch_warnings():
+            # RFDETRBase and RFDETRLargeDeprecated stay until rfdetr 2.
+            warnings.simplefilter("ignore", FutureWarning)
+            self._rf = getattr(rfdetr, detector_name)(
+                # rfdetr looks for a bare file name in its own cache, not here.
+                pretrain_weights=str(path.absolute()),
+                resolution=resolution,
+                device=_rfdetr_device(self.device),
+                trust_checkpoint=True,  # _checkpoint_args unpickled it already
+            )
         label_names = _label_names(args, COCO_CLASSES)
         labels = sorted(label_names)
         self._class_names = [label_names[label] for label in labels]
@@ -155,7 +163,16 @@ class RFDETRDetector(Model):
         import cv2
 
         rgb = cv2.cvtColor(image, cv2.COLOR_BGR2RGB)
-        detections = self._rf.predict(rgb, threshold=self._lowest_conf)
+        found = self._rf.predict(
+            rgb,
+            threshold=self._lowest_conf,
+            include_source_image=False,
+            # As in training by default, and in predict before rfdetr 1.9.
+            antialias=True,
+        )
+        detections = sv.Detections(
+            xyxy=found.xyxy, confidence=found.confidence, class_id=found.class_id
+        )
         labels = detections.class_id.astype(int)
         index = np.full(len(labels), -1, dtype=int)
         known = (labels >= 0) & (labels < len(self._label_to_index))
@@ -180,9 +197,9 @@ class RFDETRDetector(Model):
         self, dataset: Dataset, config: TrainConfig, run_dir: Path
     ) -> TrainResult:
         options = config.backend_options
-        # RF-DETR appends to an existing log.txt (exist_ok=True re-runs); the
-        # history must describe this run only.
-        (run_dir / "log.txt").unlink(missing_ok=True)
+        # A log left by an earlier run (exist_ok=True): the history must describe
+        # this run only.
+        (run_dir / "metrics.csv").unlink(missing_ok=True)
         # RF-DETR always builds a test loader; reuse the validation images if needed.
         has_test = bool(dataset[Split.TEST])
         export = (
@@ -213,6 +230,13 @@ class RFDETRDetector(Model):
             "seed": config.seed,
             "device": _rfdetr_device(config.device or self.device),
             "run_test": has_test,
+            # What rfdetr 1.3 did by default: accumulate over 4 batches, score
+            # the regular and the EMA weights, log the validation loss.
+            "grad_accum_steps": 4,
+            "eval_base_model": True,
+            "compute_val_loss": True,
+            # The default, vernier, is one more package.
+            "eval_backend": "faster_coco_eval",
         }
         if config.lr is not None:
             kwargs["lr"] = config.lr
@@ -224,19 +248,22 @@ class RFDETRDetector(Model):
         kwargs |= options
         logger.info("RF-DETR training arguments: %s", kwargs)
 
+        best = run_dir / "checkpoint_best_total.pth"
+        earlier = best.stat().st_mtime_ns if best.is_file() else None
         self._rf.train(**kwargs)
         # Predict at the resolution the weights were trained at.
         self.resolution = int(kwargs["resolution"])
-        best = run_dir / "checkpoint_best_total.pth"
-        if not best.is_file():
+        # RF-DETR keeps no checkpoint when no epoch may be the best one (options
+        # such as skip_best_epochs); one of an earlier run is not this run's.
+        if not best.is_file() or best.stat().st_mtime_ns == earlier:
             raise RuntimeError(f"RF-DETR training finished without writing {best}")
-        history = _read_log(run_dir / "log.txt")
+        history = _read_log(run_dir / "metrics.csv")
         return TrainResult(
             model_type=self.name,
             weights=best,
             run_dir=run_dir,
             history=history,
-            metrics=_final_metrics(history),
+            metrics=_final_metrics(history, best),
         )
 
 
@@ -251,38 +278,40 @@ def _block_size(config_cls: Any) -> int:
 
 def _resolve_weights(weights: str | Path) -> Path:
     """Local checkpoint path; hosted RF-DETR weight names are downloaded to the cache."""
-    from rfdetr.main import HOSTED_MODELS
+    from rfdetr.assets.model_weights import ModelWeights, download_pretrain_weights
 
+    hosted = ModelWeights.list_models()
     name = str(weights)
     path = Path(name)
     if path.is_file():
         return path
-    if name not in HOSTED_MODELS:
+    if name not in hosted:
         raise FileNotFoundError(
             f"RF-DETR checkpoint not found: {path} "
-            f"(hosted weight names: {', '.join(sorted(HOSTED_MODELS))})"
+            f"(hosted weight names: {', '.join(sorted(hosted))})"
         )
     target = cache_dir("rfdetr") / name
     if not target.is_file():
-        from rfdetr.util.files import download_file
-
         target.parent.mkdir(parents=True, exist_ok=True)
-        partial = target.with_name(target.name + ".part")
         logger.info("Downloading RF-DETR weights %s to %s", name, target)
-        download_file(HOSTED_MODELS[name], str(partial))
-        partial.rename(target)
+        download_pretrain_weights(str(target))
     return target
 
 
 def _checkpoint_args(path: Path) -> dict[str, Any]:
-    """Training arguments stored in an RF-DETR checkpoint (empty if absent)."""
+    """Training arguments stored in an RF-DETR checkpoint (empty if absent).
+
+    Current releases keep the architecture apart from them, in ``model_config``.
+    """
     import torch
 
     checkpoint = torch.load(path, map_location="cpu", weights_only=False, mmap=True)
     args = checkpoint.get("args") if isinstance(checkpoint, Mapping) else None
     if args is None:
         return {}
-    return dict(args) if isinstance(args, Mapping) else dict(vars(args))
+    args = dict(args) if isinstance(args, Mapping) else dict(vars(args))
+    args |= checkpoint.get("model_config") or {}
+    return args | {"model_name": checkpoint.get("model_name")}
 
 
 def _mismatches(args: Mapping[str, Any], size: str) -> list[str]:
@@ -298,16 +327,34 @@ def _mismatches(args: Mapping[str, Any], size: str) -> list[str]:
 
 
 def _infer_size(args: Mapping[str, Any], path: str | Path) -> str:
+    import rfdetr.config
+
     if not any(args.get(field) is not None for field in _ARCHITECTURE_FIELDS):
         # No architecture recorded: trust a hosted name such as "rf-detr-nano.pth".
-        return next((s for s in SIZES if f"-{s}" in Path(path).name), "base")
+        # "rf-detr-large.pth" is the old large, so the names rfdetr gives go first.
+        name = Path(path).name
+        hosted = {
+            _default(getattr(rfdetr.config, config), "pretrain_weights"): size
+            for size, (_, config) in SIZES.items()
+        }
+        return hosted.get(name) or next(
+            (s for s in reversed(SIZES) if f"-{s}" in name), "base"
+        )
     fitting = [s for s in SIZES if not _mismatches(args, s)]
     if not fitting:
         raise ValueError(
             f"{path} does not match any RF-DETR {'/'.join(SIZES)} architecture "
             f"of rfdetr's installed version: {', '.join(_mismatches(args, 'base'))}"
         )
-    return fitting[0]
+    # Medium and large differ only in the resolution they are meant for.
+    return max(
+        fitting,
+        key=lambda s: (
+            SIZES[s][0] == args.get("model_name"),
+            _default(getattr(rfdetr.config, SIZES[s][1]), "resolution")
+            == args.get("resolution"),
+        ),
+    )
 
 
 def _check_architecture(args: Mapping[str, Any], size: str, path: Path) -> None:
@@ -357,76 +404,55 @@ def _rfdetr_device(device: str) -> str:
 
 
 def _check_train_options(options: dict[str, Any]) -> None:
-    """RF-DETR silently ignores unknown training arguments; catch typos like ``epoch=5``."""
+    """Catch typos like ``epoch=5`` before the dataset is exported."""
     require_extra("rfdetr", "rfdetr")
-    import inspect
-
     from rfdetr.config import TrainConfig as RFTrainConfig
-    from rfdetr.main import populate_args
 
-    known = set(RFTrainConfig.model_fields) | set(
-        inspect.signature(populate_args).parameters
-    )
-    unknown = sorted(set(options) - known)
+    unknown = sorted(set(options) - set(RFTrainConfig.model_fields))
     if unknown:
         raise ValueError(f"Unknown RF-DETR training options: {', '.join(unknown)}")
 
 
-_COCO_STATS = ("map50_95", "map50", "map75")
+_COCO_STATS = {"map50_95": "mAP_50_95", "map50": "mAP_50", "map75": "mAP_75"}
 
 
 def _read_log(path: Path) -> pd.DataFrame:
-    """Per-epoch history from RF-DETR's ``log.txt`` (one JSON object per line).
+    """Per-epoch history from RF-DETR's ``metrics.csv``, epochs counted from 1.
 
-    Epochs are 1-based. Scalar values become columns; COCO box stats (``*coco_eval_bbox`` lists) are
-    expanded to ``<prefix>map50_95``, ``<prefix>map50`` and ``<prefix>map75``.
+    An epoch's training and validation metrics are on lines of their own there,
+    and those of the test after the last epoch (``test/...``) on one more.
     """
     if not path.is_file():
         raise RuntimeError(f"RF-DETR training finished without writing {path}")
-    rows = []
-    for line in path.read_text().splitlines():
-        if not line.strip():
-            continue
-        row = {}
-        for key, value in json.loads(line).items():
-            if key.endswith("coco_eval_bbox") and isinstance(value, list):
-                prefix = key.removesuffix("coco_eval_bbox")
-                row |= {
-                    f"{prefix}{name}": v
-                    for name, v in zip(_COCO_STATS, value, strict=False)
-                }
-            elif isinstance(value, int | float | str | bool) or value is None:
-                row[key] = value
-        rows.append(row)
-    history = pd.DataFrame(rows)
-    if "epoch" in history:
-        history["epoch"] += (
-            1  # RF-DETR counts from 0; report epochs 1..N like Ultralytics
-        )
+    log = pd.read_csv(path)
+    log = log[[c for c in log if c != "step" and not c.startswith("test/")]]
+    log = log.dropna(how="all", subset=[c for c in log if c != "epoch"])
+    history = log.groupby("epoch", as_index=False).last()  # last non-empty value
+    history["epoch"] += 1  # RF-DETR counts from 0; report epochs 1..N like Ultralytics
     return history
 
 
-def _final_metrics(history: pd.DataFrame) -> dict[str, float]:
-    """Validation metrics of the epoch behind ``checkpoint_best_total.pth``.
+def _final_metrics(history: pd.DataFrame, best: Path) -> dict[str, float]:
+    """Validation metrics of the epoch and the weights (regular or EMA) in ``best``.
 
-    RF-DETR keeps the best epoch of the regular and of the EMA model and copies
-    the EMA one only if it is strictly better, so the same rule applies here.
+    RF-DETR records both in ``checkpoint_best_total.pth``, so they hold for every
+    way to pick it (``best_model_metric``, ``smooth_alpha``, ...).
     """
-    best: tuple[float, str, int] | None = None
-    for prefix in ("test_", "ema_test_"):
-        column = f"{prefix}map50_95"
-        if column not in history or history[column].isna().all():
-            continue
-        row = int(history[column].idxmax())
-        value = float(history.at[row, column])
-        if best is None or value > best[0]:
-            best = (value, prefix, row)
-    if best is None:
+    import torch
+
+    checkpoint = torch.load(best, map_location="cpu", weights_only=False, mmap=True)
+    try:
+        progress = checkpoint["loops"]["fit_loop"]["epoch_progress"]
+        epoch = progress["current"]["completed"]
+        prefix = "val/ema_" if checkpoint["best_total_source"] == "ema" else "val/"
+        # The last validated epoch up to it; none when it is from before a resume.
+        row = history[history["epoch"] <= epoch]
+        row = row.dropna(subset=[f"{prefix}mAP_50_95"]).tail(1)
+    except KeyError as missing:  # not worth losing a finished training for
+        logger.warning("No final metrics for %s: no %s in it or the log", best, missing)
         return {}
-    _, prefix, row = best
-    metrics = {
-        name: float(history.at[row, f"{prefix}{name}"])
-        for name in _COCO_STATS
-        if f"{prefix}{name}" in history
+    return {
+        name: float(row[f"{prefix}{column}"].iloc[0])
+        for name, column in _COCO_STATS.items()
+        if len(row) and f"{prefix}{column}" in row
     }
-    return metrics

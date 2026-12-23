@@ -1,6 +1,5 @@
-"""ByteTrack (from supervision) behind the :class:`Tracker` interface."""
+"""ByteTrack (from the ``trackers`` library) behind the :class:`Tracker` interface."""
 
-import copy
 import logging
 
 import numpy as np
@@ -14,10 +13,20 @@ logger = logging.getLogger(__name__)
 
 @TRACKERS.register(TrackerType.BYTETRACK)
 class ByteTrackTracker(Tracker):
-    """Box-only multi-object tracking with ``sv.ByteTrack``.
+    """Box-only multi-object tracking with ByteTrack's two-round matching.
+
+    It runs ``trackers.BoTSORTTracker`` without camera motion and appearance,
+    which leaves ByteTrack as ``sv.ByteTrack`` had it: IoU fused with the
+    detection score, then a round on IoU alone in which weak detections keep
+    the tracks of the last frame. Single tracks can still differ, and
+    ``sv.ByteTrack`` also spent an id on every box seen only once; on
+    SoccerNet's 49 test clips HOTA and IDF1 are as good as its were.
+    ``trackers.ByteTrackTracker`` never fuses the score and lets weak
+    detections revive lost tracks, so its tracks differ more.
 
     Args:
-        track_activation_threshold: detections above this confidence can start a track.
+        track_activation_threshold: detections above this confidence are matched
+            first; a new track needs 0.1 more.
         lost_track_buffer: frames (at 30 fps; scaled to ``frame_rate``) a lost track is kept.
         minimum_matching_threshold: IoU-cost threshold for matching tracks and detections.
         frame_rate: fixed frame rate; ``None`` uses the fps passed to :meth:`reset`.
@@ -42,28 +51,40 @@ class ByteTrackTracker(Tracker):
         self.reset()
 
     def reset(self, fps: float | None = None) -> None:
-        rate = self.frame_rate or fps or 30.0
-        self._tracker = sv.ByteTrack(
-            track_activation_threshold=self.track_activation_threshold,
-            lost_track_buffer=self.lost_track_buffer,
-            minimum_matching_threshold=self.minimum_matching_threshold,
-            frame_rate=max(1, round(rate)),
-            minimum_consecutive_frames=self.minimum_consecutive_frames,
+        from trackers import BoTSORTTracker
+
+        rate = max(1, round(self.frame_rate or fps or 30.0))
+        self._tracker = BoTSORTTracker(
+            # In frames of this video; sv.ByteTrack dropped a track one frame late.
+            lost_track_buffer=max(1, int(rate / 30 * self.lost_track_buffer)) + 1,
+            frame_rate=30,
+            high_conf_det_threshold=self.track_activation_threshold,
+            track_activation_threshold=self.track_activation_threshold + 0.1,
+            minimum_iou_threshold_first_assoc=1 - self.minimum_matching_threshold,
+            minimum_iou_threshold_second_assoc=0.5,
+            minimum_iou_threshold_unconfirmed_assoc=0.3,
+            # The library counts the detection that starts a track, sv.ByteTrack
+            # did not; at 1 the first frame's tracks get their ids at once.
+            minimum_consecutive_frames=self.minimum_consecutive_frames + 1,
+            instant_first_frame_activation=self.minimum_consecutive_frames == 1,
+            enable_cmc=False,
         )
         logger.debug("ByteTrack reset at %.2f fps", rate)
 
     def update(self, detections: sv.Detections, frame: np.ndarray) -> sv.Detections:
-        # sv.ByteTrack writes tracker_id into its input, so hand it a shallow copy.
-        tracker_input = copy.copy(detections)
-        if tracker_input.confidence is None:
-            if len(detections):
-                raise ValueError("ByteTrack needs detection confidences")
-            tracker_input.confidence = np.zeros(0, dtype=np.float32)
-        # Called on empty frames too, so lost tracks age.
-        tracked = self._tracker.update_with_detections(tracker_input)
-        if len(tracked) == 0:
-            # supervision returns a bare Detections.empty() here, which drops the
-            # data keys (class_name, ...); return an empty slice of the input instead.
-            tracked = detections[np.zeros(len(detections), dtype=bool)]
-            tracked.tracker_id = np.zeros(0, dtype=int)
-        return tracked
+        if detections.confidence is None and len(detections):
+            raise ValueError("ByteTrack needs detection confidences")
+        # Called on empty frames too, so lost tracks age. The library reorders
+        # the detections, so it gets their indices and the ids go back by them.
+        tracked = self._tracker.update(
+            sv.Detections(
+                xyxy=detections.xyxy,
+                confidence=detections.confidence,
+                data={"index": np.arange(len(detections))},
+            )
+        )
+        ids = np.full(len(detections), -1)
+        ids[tracked.data["index"]] = tracked.tracker_id
+        kept = detections[ids >= 0]
+        kept.tracker_id = ids[ids >= 0] + 1  # ids count from 1
+        return kept
