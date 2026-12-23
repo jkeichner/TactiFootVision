@@ -56,7 +56,7 @@ class _Tracks:
 @POSTPROCESSES.register(PostProcessName.JOIN_TRACKS)
 def join_tracks(
     result: PipelineResult,
-    max_gap: float = 1.6,
+    max_gap: float = 5.0,
     max_speed: float = 9.0,
     slack: float = 1.5,
     same_team: bool = True,
@@ -83,7 +83,10 @@ def join_tracks(
 
     Args:
         result: the result whose tracks to join.
-        max_gap: longest time in seconds between a track's end and the next one's start.
+        max_gap: longest time in seconds between a track's end and the next
+            one's start. Past the default more than half of the links join
+            two different players (SoccerNet GSR's valid clips), though IDF1
+            still rises.
         max_speed: metres per second a player may have run in the gap.
         slack: metres of position error allowed on top of the running distance.
         same_team: whether linked tracks need the same ``team_id`` (and,
