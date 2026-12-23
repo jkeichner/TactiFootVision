@@ -99,6 +99,30 @@ def test_classifier_with_umap():
     )
 
 
+def test_warm_up_transforms_points_umap_has_not_seen(monkeypatch):
+    """UMAP answers for the array it was fitted on without computing, so that would compile nothing."""
+    import umap
+
+    from tactifoot_vision.teams import classifier as module
+
+    transformed = []
+
+    class FakeUMAP:
+        def __init__(self, **_):
+            pass
+
+        def fit(self, points):
+            self.fitted = points
+            return self
+
+        def transform(self, points):
+            transformed.append(not np.array_equal(points, self.fitted))
+
+    monkeypatch.setattr(umap, "UMAP", FakeUMAP)
+    module._compile_umap.__wrapped__()
+    assert transformed == [True]
+
+
 def test_classifier_embedding_api_matches_crop_api():
     crops = _crops(RED, 10, 0) + _crops(BLUE, 10, 1)
     classifier = TeamClassifier(MeanColorEmbedder(), reducer=None)

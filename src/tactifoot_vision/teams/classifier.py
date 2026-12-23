@@ -192,4 +192,6 @@ def _compile_umap() -> None:
     import umap
 
     points = np.random.default_rng(0).normal(size=(40, 8)).astype(np.float32)
-    umap.UMAP(n_components=3, random_state=0, n_jobs=1).fit(points).transform(points)
+    fitted = umap.UMAP(n_components=3, random_state=0, n_jobs=1).fit(points)
+    # Not all the points: UMAP looks up the embedding of the array it was fitted on.
+    fitted.transform(points[:5])
