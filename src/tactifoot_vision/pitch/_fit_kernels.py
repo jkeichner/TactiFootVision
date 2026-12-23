@@ -47,9 +47,9 @@ def _compiled(function):
 def _or_none(method):
     """``method`` of numba's cache, None where it fails: a full disk or a damaged file costs a compilation, not the fit."""
 
-    def attempt(*args):
+    def attempt(*args, **kwargs):
         try:
-            return method(*args)
+            return method(*args, **kwargs)
         except Exception as error:
             logger.info("The compiled homography fit is not cached: %r", error)
             return None

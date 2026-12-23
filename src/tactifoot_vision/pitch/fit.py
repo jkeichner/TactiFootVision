@@ -365,10 +365,10 @@ def solve(
     if len(ev.pt_class) < 8:
         return Fit(None, reason="too little evidence")
     starts = _line_starts(prob, "lines")
-    if previous is not None and prob.kernels.usable(
-        np.array(previous, float, order="C").reshape(3, 3)
-    ):
-        starts.append(("previous", to_normalised(previous, prob.t_img)))
+    if previous is not None:
+        previous = np.array(previous, float, order="C").reshape(3, 3)
+        if prob.kernels.usable(previous):
+            starts.append(("previous", to_normalised(previous, prob.t_img)))
     best = _best_refined(prob, _to_refine(prob, starts))
     use_templates = templates and previous is None
     if use_templates:

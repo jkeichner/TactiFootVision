@@ -270,14 +270,26 @@ def test_the_uncertainty_is_the_spread_of_the_fit_under_noise():
     assert fit.uncertainty_m == pytest.approx(np.median(scatter), rel=0.2)
 
 
-def test_the_compiled_fit_lets_other_threads_run():
-    prob = S._Problem(evidence(camera()), S.FitConfig())
+@pytest.mark.parametrize("name", ["best_refined", "template_costs"])
+def test_the_compiled_fit_lets_other_threads_run(name):
+    prob = S._Problem(evidence(camera(), noise_px=1.0), S.FitConfig())
     bank = S.template_bank(SIZE)
-    kernels.template_costs(bank, prob.points, prob.bottom, 50.0)  # compiled
-    bank = np.tile(bank, (20, 1, 1))  # some 0.1 s in one call
-    worker = threading.Thread(
-        target=kernels.template_costs, args=(bank, prob.points, prob.bottom, 50.0)
-    )
+    compiled, args, repeats = {
+        "best_refined": (
+            kernels.best_refined,
+            (prob.points, 30, S.T_PITCH_INV, prob.t_img),
+            1,
+        ),
+        "template_costs": (
+            kernels.template_costs,
+            (prob.points, prob.bottom, 50.0),
+            20,
+        ),
+    }[name]
+    compiled(bank[:1], *args)  # compiled before the clock starts
+    # over 0.1 s in one call
+    bank = np.tile(bank, (repeats, 1, 1))
+    worker = threading.Thread(target=compiled, args=(bank, *args))
     worker.start()
     turns = 0
     while worker.is_alive():
