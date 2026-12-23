@@ -10,7 +10,9 @@ wide: a line point's distance to its marking's image line (``H^T L``) and a
 circle point's Sampson distance to its marking's image conic (``H^T C H``).
 Coordinates are normalised (Hartley) on both sides and the matrix is
 updated multiplicatively, ``H = H0 (I + D)``; Levenberg-Marquardt (IRLS on
-a soft-L1 loss) uses the Jacobian in closed form.
+a soft-L1 loss) uses the Jacobian in closed form. This arithmetic is in
+:mod:`tactifoot_vision.pitch._fit_kernels`, which numba compiles at the
+first fit.
 
 Starts: a direct linear solve with every line point on its line (four lines,
 two in each direction, determine a homography) and its mirror images when it
@@ -28,6 +30,7 @@ origin; :mod:`tactifoot_vision.pitch.markings`).
 """
 
 from dataclasses import dataclass, field
+from functools import lru_cache
 
 import numpy as np
 
@@ -35,8 +38,6 @@ from tactifoot_vision.pitch.markings import GEOMETRY, NUM_MARKINGS
 
 UNIT_WIDTH = 960.0  # residuals are pixels of the frame scaled to this width
 _PITCH_CENTRE = np.array([52.5, 34.0])
-# The eight update parameters: entry (k, j) of D in H = H0 (I + D) (D[2, 2] stays 0).
-_PARAMS = np.array([[0, 0], [0, 1], [0, 2], [1, 0], [1, 1], [1, 2], [2, 0], [2, 1]])
 _PITCH_SCALE = 50.0
 # Pitch landmarks in normalised pitch coordinates (homogeneous).
 _LINES = np.array(
@@ -116,6 +117,12 @@ class LinePoints:
         )
 
 
+@lru_cache(maxsize=1024)
+def _evenly_spaced(n: int, count: int) -> np.ndarray:
+    """``count`` indices spread over ``range(n)``, both ends included."""
+    return np.linspace(0, n - 1, count).round().astype(int)
+
+
 def select_points(
     points: LinePoints,
     size: tuple[int, int],
@@ -137,9 +144,9 @@ def select_points(
     for c in np.unique(cls):
         idx = np.flatnonzero(cls == c)
         if len(idx) > per_class:
-            spread = np.ptp(xy[idx], axis=0)
-            order = idx[np.argsort(xy[idx, int(spread[1] > spread[0])])]
-            idx = order[np.linspace(0, len(order) - 1, per_class).round().astype(int)]
+            x, y = xy[idx].T
+            order = idx[np.argsort(y if np.ptp(y) > np.ptp(x) else x)]
+            idx = order[_evenly_spaced(len(order), per_class)]
         take.append(idx)
     take = np.concatenate(take) if take else np.zeros(0, int)
     return Evidence(size, cls[take].astype(int), xy[take], prob[take])
@@ -180,168 +187,55 @@ class Fit:
     )
 
 
+def _normalised(pixels: np.ndarray, t_img: np.ndarray) -> np.ndarray:
+    """Homogeneous normalised coordinates (n x 3) of frame pixels (n x 2)."""
+    return np.column_stack([pixels, np.ones(len(pixels))]) @ t_img.T
+
+
+@lru_cache(maxsize=16)
+def _normalised_frame(size: tuple[int, int]) -> tuple[np.ndarray, ...]:
+    """A frame size's normalisation, its bottom centre (on the visible side of the horizon) and its ``lower_frame``, normalised."""
+    w, h = size
+    t_img = image_norm(size)
+    bottom = np.array([[w / 2, h - 1]])
+    return t_img, _normalised(bottom, t_img), _normalised(lower_frame(size), t_img)
+
+
 class _Problem:
-    """The normalised evidence of one frame and its residual function."""
+    """The evidence of one frame, normalised for the compiled functions: ``kernels``, which take its ``points``."""
 
     def __init__(self, ev: Evidence, config: FitConfig) -> None:
+        # here, because it imports numba, which whoever fits nothing should not wait for
+        from tactifoot_vision.pitch import _fit_kernels as kernels
+
+        # compiled code does not check its indices
+        cls = np.array(ev.pt_class, np.int64)
+        if not len(cls) == len(ev.pt_xy) == len(ev.pt_weight):
+            raise ValueError(
+                "evidence needs a marking, a position and a weight per point"
+            )
+        if len(cls) and not 0 <= cls.min() <= cls.max() < NUM_MARKINGS:
+            raise ValueError(f"marking indices must be in [0, {NUM_MARKINGS})")
+        self.kernels = kernels
         self.ev = ev
         self.config = config
-        self.t_img = image_norm(ev.size)
-        self.unit = UNIT_WIDTH / 2.0 * (max(ev.size) / ev.size[0])
-        pts = np.column_stack([ev.pt_xy, np.ones(len(ev.pt_xy))]) @ self.t_img.T
-        circle = _IS_CIRCLE[ev.pt_class] if len(ev.pt_class) else np.zeros(0, bool)
-        self.ln_idx, self.ci_idx = np.flatnonzero(~circle), np.flatnonzero(circle)
-        self.ln_x, self.ln_c = pts[~circle], ev.pt_class[~circle]
-        self.ln_w = np.sqrt(ev.pt_weight[~circle])
-        self.ci_x, self.ci_c = pts[circle], ev.pt_class[circle]
-        self.ci_w = np.sqrt(ev.pt_weight[circle])
-        self.ci_classes = np.unique(self.ci_c)
-        self.n = len(self.ln_x) + len(self.ci_x)
+        self.t_img, self.bottom, self.lower = _normalised_frame(ev.size)
+        self.points = kernels.Points(
+            _normalised(ev.pt_xy, self.t_img),
+            cls,
+            np.sqrt(np.asarray(ev.pt_weight, float)),
+            _LINES_N,
+            _CONICS_N,
+            _IS_CIRCLE,
+            unit=UNIT_WIDTH / 2.0 * (max(ev.size) / ev.size[0]),
+            loss_scale=float(config.loss_scale_px),
+        )
 
-    def matrix(self, h0: np.ndarray, delta: np.ndarray) -> np.ndarray:
-        """``h0 (I + D(delta))`` for one ``delta`` (8,) or a batch (B, 8)."""
-        delta = np.asarray(delta, float)
-        flat = delta.reshape(-1, 8)
-        d = np.zeros((len(flat), 3, 3))
-        d[:, [0, 0, 0, 1, 1, 1, 2, 2], [0, 1, 2, 0, 1, 2, 0, 1]] = flat
-        d += np.eye(3)
-        out = h0 @ d
-        return out[0] if delta.ndim == 1 else out
-
-    def residuals_of(self, hn: np.ndarray, weighted: bool = True) -> np.ndarray:
-        """Per-point image distances (unit px), lines then circles, weighted. ``hn`` (3, 3) or (B, 3, 3)."""
-        single = hn.ndim == 2
-        hb = hn[None] if single else hn
-        out = []
-        if len(self.ln_x):
-            image_lines = np.einsum("pi,bij->bpj", _LINES_N[self.ln_c], hb)
-            num = (image_lines * self.ln_x[None]).sum(-1)
-            den = np.hypot(image_lines[..., 0], image_lines[..., 1])
-            r = num / np.maximum(den, 1e-12)
-            out.append(r * self.ln_w[None] if weighted else r)
-        if len(self.ci_x):
-            r = np.empty((len(hb), len(self.ci_x)))
-            for c in self.ci_classes:
-                sel = self.ci_c == c
-                conic = np.einsum("bki,kl,blj->bij", hb, _CONICS_N[c], hb)
-                v = np.einsum("pj,bij->bpi", self.ci_x[sel], conic)
-                f = (v * self.ci_x[sel][None]).sum(-1)
-                gr = 2 * np.hypot(v[..., 0], v[..., 1])
-                r[:, sel] = f / np.maximum(gr, 1e-12)
-            out.append(r * self.ci_w[None] if weighted else r)
-        res = np.concatenate(out, axis=1) * self.unit if out else np.zeros((len(hb), 0))
-        return res[0] if single else res
-
-    def jacobian(
-        self, hn0: np.ndarray, h: np.ndarray, weighted: bool = True
-    ) -> np.ndarray:
-        """d residuals / d delta (n x 8) at ``h = hn0 (I + D(delta))``, in closed form.
-
-        ``dH / d delta_(k, j) = hn0 E_kj`` whatever delta is, so for a line
-        point (image line ``l = H^T L``, residual ``l . x / |l_12|``) the
-        derivative of ``l`` is ``(hn0^T L)_k e_j``; for a circle point
-        (``y = H x``, ``f = y^T C y``, ``v = H^T C y``, Sampson residual
-        ``f / 2 |v_12|``) it is ``df = 2 x_j (hn0^T C y)_k`` and
-        ``dv_a = [a = j] (hn0^T C y)_k + x_j (H^T C hn0)_ak``.
-        """
-        k_idx, j_idx = _PARAMS[:, 0], _PARAMS[:, 1]
-        out = []
-        if len(self.ln_x):
-            lines = _LINES_N[self.ln_c]
-            m0, img = lines @ hn0, lines @ h
-            x = self.ln_x
-            num = (img * x).sum(1)
-            den = np.maximum(np.hypot(img[:, 0], img[:, 1]), 1e-12)
-            lj = np.where(j_idx[None] < 2, img[:, np.minimum(j_idx, 1)], 0.0)
-            jac = m0[:, k_idx] * (
-                x[:, j_idx] / den[:, None] - num[:, None] * lj / den[:, None] ** 3
-            )
-            out.append(jac * self.ln_w[:, None] if weighted else jac)
-        if len(self.ci_x):
-            jac = np.empty((len(self.ci_x), 8))
-            for c in self.ci_classes:
-                sel = self.ci_c == c
-                conic = _CONICS_N[c]
-                x = self.ci_x[sel]
-                y = x @ h.T
-                cy = y @ conic  # C symmetric
-                v = cy @ h  # rows: (H^T C y)^T
-                f = (cy * y).sum(1)
-                n = np.maximum(np.hypot(v[:, 0], v[:, 1]), 1e-12)
-                q = cy @ hn0  # rows: (hn0^T C y)^T
-                s_mat = h.T @ conic @ hn0
-                xj, qk = x[:, j_idx], q[:, k_idx]
-                df = 2 * xj * qk
-                dv0 = (j_idx[None] == 0) * qk + xj * s_mat[0, k_idx][None]
-                dv1 = (j_idx[None] == 1) * qk + xj * s_mat[1, k_idx][None]
-                jac[sel] = df / (2 * n[:, None]) - f[:, None] * (
-                    v[:, :1] * dv0 + v[:, 1:2] * dv1
-                ) / (2 * n[:, None] ** 3)
-            out.append(jac * self.ci_w[:, None] if weighted else jac)
-        return np.vstack(out) * self.unit if out else np.zeros((0, 8))
-
-    def distances(self, hn: np.ndarray) -> np.ndarray:
-        """Unweighted distance (unit px) of each point, in the evidence's order."""
-        d = np.abs(self.residuals_of(hn, weighted=False))
-        pt = np.empty(len(self.ev.pt_class))
-        pt[self.ln_idx] = d[: len(self.ln_idx)]
-        pt[self.ci_idx] = d[len(self.ln_idx) :]
-        return pt
-
-    def _rho(self, r: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
-        """Soft-L1 cost per residual and its IRLS weight (derivative w.r.t. r^2 / 2)."""
-        s = self.config.loss_scale_px
-        z = (r / s) ** 2
-        return 2 * s * s * (np.sqrt(1 + z) - 1), 1.0 / np.sqrt(1 + z)
-
-    def cost(self, hn: np.ndarray) -> np.ndarray:
-        """Robust cost of one matrix or a batch."""
-        r = self.residuals_of(hn)
-        return self._rho(r)[0].sum(-1)
-
-    def refine(self, hn0: np.ndarray) -> tuple[np.ndarray, float, np.ndarray]:
-        """Levenberg-Marquardt (IRLS on the robust loss) from ``hn0``: matrix, cost, weighted Jacobian (n x 8)."""
-        c = self.config
-        delta = np.zeros(8)
-        lam = 1e-3
-        h = self.matrix(hn0, delta)
-        r = self.residuals_of(h)
-        cost = self._rho(r)[0].sum()
-        small = False
-        for _ in range(c.max_evaluations):
-            jac = self.jacobian(hn0, self.matrix(hn0, delta))
-            w = self._rho(r)[1]
-            jw = jac * w[:, None]
-            a = jac.T @ jw
-            g = jw.T @ r
-            improved = False
-            for _ in range(6):
-                try:
-                    step = -np.linalg.solve(a + lam * np.diag(np.diag(a) + 1e-9), g)
-                except np.linalg.LinAlgError:
-                    lam *= 10
-                    continue
-                cand = delta + step
-                r_new = self.residuals_of(self.matrix(hn0, cand))
-                cost_new = self._rho(r_new)[0].sum()
-                if np.isfinite(cost_new) and cost_new < cost:
-                    improved = True
-                    small = (
-                        cost - cost_new < 1e-6 * max(cost, 1e-12)
-                        or np.abs(step).max() < 1e-9
-                    )
-                    delta, r, cost = cand, r_new, cost_new
-                    lam = max(lam / 3, 1e-9)
-                    break
-                lam *= 4
-            if not improved or small:
-                break
-        hn = self.matrix(hn0, delta)
-        hn = hn / np.linalg.norm(hn)
-        # the Jacobian about the solution itself (delta = 0 at hn), as the covariance reads it
-        jac = self.jacobian(hn, hn)
-        wj = jac * np.sqrt(self._rho(r)[1])[:, None]
-        return hn, float(cost), wj
+    def cost(self, hn: np.ndarray) -> float:
+        """Robust cost of a matrix."""
+        return self.kernels.loss(
+            self.kernels.residuals(hn, self.points), self.points.loss_scale
+        )
 
 
 def to_pixels(hn: np.ndarray, t_img: np.ndarray) -> np.ndarray:
@@ -354,22 +248,16 @@ def to_normalised(matrix: np.ndarray, t_img: np.ndarray) -> np.ndarray:
     return m / np.linalg.norm(m)
 
 
-def line_start(ev: Evidence, prob: "_Problem") -> np.ndarray | None:
+def line_start(prob: _Problem) -> np.ndarray | None:
     """Direct linear solve (normalised): every line point on its class's line (L^T H x = 0).
 
     Circle points are left out (their constraint is quadratic). Four lines,
     two in each direction, fix the eight degrees of freedom.
     """
-    rows = []
-    if len(prob.ln_x):
-        big_l = _LINES_N[prob.ln_c]
-        rows.append(
-            np.einsum("pi,pj->pij", big_l, prob.ln_x).reshape(-1, 9)
-            * prob.ln_w[:, None]
-        )
-    if not rows:
-        return None
-    a = np.vstack(rows)
+    x, cls, weight = prob.points[:3]
+    on_line = ~_IS_CIRCLE[cls]
+    a = _LINES_N[cls[on_line]][:, :, None] * x[on_line][:, None]
+    a = a.reshape(-1, 9) * weight[on_line][:, None]
     if len(a) < 8:
         return None
     # vt must be 9 x 9: the minimal 8 x 9 system needs the full factors. For more
@@ -410,49 +298,15 @@ def template_bank(size: tuple[int, int]) -> np.ndarray:
     return _BANKS[key]
 
 
-def _template_distances(
-    prob: "_Problem", bank: np.ndarray, x, cls, kind: str, cap: float
-) -> np.ndarray:
-    """(templates, points) image distances (unit px) of points of ``cls``; beyond a template's horizon: ``cap``."""
-    front = np.einsum("tj,pj->tp", bank[:, 2], x)
-    if kind == "line":
-        image_lines = np.einsum("pi,tij->tpj", _LINES_N[cls], bank)
-        num = np.einsum("tpj,pj->tp", image_lines, x)
-        den = np.hypot(image_lines[..., 0], image_lines[..., 1])
-    else:
-        conics = np.einsum("tki,ckl,tlj->tcij", bank, _CONICS_N, bank)
-        v = np.einsum("pj,tpij->tpi", x, conics[:, cls])
-        num = (v * x[None]).sum(-1)
-        den = 2 * np.hypot(v[..., 0], v[..., 1])
-    d = np.abs(num) / np.maximum(den, 1e-12) * prob.unit
-    width, height = prob.ev.size
-    lower = prob.t_img @ np.array([width / 2, height - 1, 1.0])
-    sign = np.sign(bank[:, 2] @ lower)
-    return np.where(front * sign[:, None] > 0, np.minimum(d, cap), cap)
-
-
-def _template_costs(prob: "_Problem", bank: np.ndarray) -> np.ndarray:
-    """Robust cost of every template on the evidence (points beyond a template's horizon count as far off)."""
-    cost = np.zeros(len(bank))
-    cap = 50.0  # px: a point far off or beyond the horizon
-    for x, cls, w, kind in ((prob.ln_x, prob.ln_c, prob.ln_w, "line"),
-                            (prob.ci_x, prob.ci_c, prob.ci_w, "circle")):  # fmt: skip
-        if not len(x):
-            continue
-        d = _template_distances(prob, bank, x, cls, kind, cap)
-        z = (d / prob.config.loss_scale_px) ** 2
-        cost += (2 * (np.sqrt(1 + z) - 1) * w[None] ** 2).sum(1)
-    return cost
-
-
 def template_starts(prob: "_Problem") -> list[tuple[str, np.ndarray]]:
     """The ``template_top`` templates of lowest cost whose views differ (no two within 10 m over the lower frame)."""
     k = prob.config.template_top
     bank = template_bank(prob.ev.size)
-    cost = _template_costs(prob, bank)
+    # 50 px: a point far off or beyond the horizon
+    cost = prob.kernels.template_costs(bank, prob.points, prob.bottom, 50.0)
     if k <= 1:
         return [("template", bank[int(np.argmin(cost))])]
-    px = np.column_stack([lower_frame(prob.ev.size), np.ones(20)]) @ prob.t_img.T
+    px = prob.lower
     chosen, views = [], []
     for i in np.argsort(cost):
         p = px @ bank[i].T
@@ -468,18 +322,6 @@ def template_starts(prob: "_Problem") -> list[tuple[str, np.ndarray]]:
     return chosen
 
 
-def orientation(matrix: np.ndarray, pixels) -> float:
-    """Sign of the frame -> pitch map's Jacobian, by majority over ``pixels`` (on the pitch): +1 for a real camera above it.
-
-    The pitch frame (x along, y across towards the main camera) seen from
-    above keeps the image's orientation; a mirrored matrix flips it. Beyond
-    the horizon the sign flips too, hence pixels that show the pitch.
-    """
-    pixels = np.asarray(pixels, float).reshape(-1, 2)
-    w = np.column_stack([pixels, np.ones(len(pixels))]) @ matrix[2]
-    return float(np.sign(np.sign(np.linalg.det(matrix) / w**3).sum()))
-
-
 def lower_frame(size: tuple[int, int], top: float = 0.35) -> np.ndarray:
     """A 5 x 4 grid of pixels over the frame from ``top`` of its height down: what must be on the pitch side."""
     w, h = size
@@ -489,64 +331,13 @@ def lower_frame(size: tuple[int, int], top: float = 0.35) -> np.ndarray:
     return np.column_stack([gx.ravel(), gy.ravel()])
 
 
-def _front_sign(matrix: np.ndarray, size: tuple[int, int]) -> float:
-    w, h = size
-    return float(np.sign(matrix[2] @ np.array([w / 2, h - 1, 1.0])))
-
-
-def uncertainty_m(
-    prob: _Problem, hn: np.ndarray, jac: np.ndarray, probes_px: np.ndarray
-) -> float:
-    """Median std (m) of the pitch positions of ``probes_px`` under the fit's covariance."""
-    sigma = prob.config.sigma_px
-    jtj = jac.T @ jac
-    try:
-        cov = sigma**2 * np.linalg.inv(jtj)
-    except np.linalg.LinAlgError:
-        return np.inf
-    if not np.isfinite(cov).all():
-        return np.inf
-    probes = np.column_stack([probes_px, np.ones(len(probes_px))]) @ prob.t_img.T
-
-    def positions(delta):
-        m = T_PITCH_INV @ prob.matrix(hn, delta)
-        p = probes @ m.T
-        return (p[:, :2] / p[:, 2:3]).ravel()
-
-    base = positions(np.zeros(8))
-    eps = 1e-6
-    d = np.empty((len(base), 8))
-    for k in range(8):
-        step = np.zeros(8)
-        step[k] = eps
-        d[:, k] = (positions(step) - base) / eps
-    var = np.einsum("ik,kl,il->i", d, cov, d).reshape(-1, 2).sum(1)
-    if not np.isfinite(var).all() or (var < 0).any():
-        return np.inf
-    return float(np.median(np.sqrt(var)))
-
-
-def usable(matrix: np.ndarray | None) -> bool:
-    """The benchmark's test: finite and not singular after rescaling pixels by 1000 and metres by 100."""
-    if matrix is None or not np.isfinite(matrix).all():
-        return False
-    m = np.diag([0.01, 0.01, 1.0]) @ matrix @ np.diag([1000.0, 1000.0, 1.0])
-    s = np.linalg.svd(m, compute_uv=False)
-    return s[0] > 0 and s[-1] / s[0] > 1e-6
-
-
 def inlier_share(ev: Evidence, config: FitConfig, matrix: np.ndarray) -> float:
     """Share of the evidence points within ``config.inlier_px`` of their markings under ``matrix`` (frame -> pitch)."""
     if ev.empty():
         return 0.0
     prob = _Problem(ev, config)
-    return float(
-        np.mean(prob.distances(to_normalised(matrix, prob.t_img)) < config.inlier_px)
-    )
-
-
-def subset(ev: Evidence, keep: np.ndarray) -> Evidence:
-    return Evidence(ev.size, ev.pt_class[keep], ev.pt_xy[keep], ev.pt_weight[keep])
+    far = prob.kernels.distances(to_normalised(matrix, prob.t_img), prob.points)
+    return float(np.mean(np.abs(far) < config.inlier_px))
 
 
 def solve(
@@ -571,51 +362,49 @@ def solve(
     if ev.empty():
         return Fit(None, reason="no evidence")
     prob = _Problem(ev, config)
-    if prob.n < 8:
+    if len(ev.pt_class) < 8:
         return Fit(None, reason="too little evidence")
-    starts = _line_starts(ev, prob, "lines")
-    if previous is not None and usable(previous):
-        starts.append(("previous", to_normalised(previous, prob.t_img)))
-    best = _best_refined(prob, starts, config, top=config.refine_top)
+    starts = _line_starts(prob, "lines")
+    if previous is not None:
+        previous = np.array(previous, float, order="C").reshape(3, 3)
+        if prob.kernels.usable(previous):
+            starts.append(("previous", to_normalised(previous, prob.t_img)))
+    best = _best_refined(prob, _to_refine(prob, starts))
     use_templates = templates and previous is None
     if use_templates:
-        other = _best_refined(prob, template_starts(prob), config)
+        other = _best_refined(prob, template_starts(prob))
         if other is not None and (best is None or other[2] < best[2]):
             best = other
-    fit = _checked(prob, ev, config, best)
+    fit = _checked(prob, best)
     fit.tried_templates = use_templates
     return fit
 
 
-def _checked(prob: "_Problem", ev: Evidence, config: FitConfig, best) -> Fit:
+def _checked(prob: _Problem, best) -> Fit:
     """Gating, then the horizon and uncertainty checks, of the best refined start."""
     if best is None:
         return Fit(None, reason="no valid fit")
-    name, hn, cost, jac, matrix = best
+    config, points = prob.config, prob.points
+    name, hn, cost, jtj, matrix = best
     # gating: drop what the fit leaves far off, fit again
-    keep = prob.distances(hn) < config.gate_px
-    if not keep.all():
-        part = subset(prob.ev, keep)
-        gated = _Problem(part, config)
-        if gated.n >= 8:
-            refined = _best_refined(gated, [(name + "+gated", hn)], config)
-            if refined is not None:
-                prob = gated
-                name, hn, cost, jac, matrix = refined
+    keep = np.abs(prob.kernels.distances(hn, points)) < config.gate_px
+    if 8 <= keep.sum() < len(keep):
+        gated = points._replace(
+            x=points.x[keep], cls=points.cls[keep], weight=points.weight[keep]
+        )
+        refined = _best_refined(prob, [(name + "+gated", hn)], gated)
+        if refined is not None:
+            points = gated
+            name, hn, cost, jtj, matrix = refined
     fit = Fit(None, cost=cost, start=name, candidate=matrix)
-    dist = prob.distances(hn)
-    fit.inlier_share = float(np.mean(dist < config.inlier_px)) if len(dist) else 0.0
-    # every evidence pixel must be on the side of the horizon the frame's bottom centre is on
-    sign = _front_sign(matrix, ev.size)
-    pixels = prob.ev.pt_xy
-    w = np.column_stack([pixels, np.ones(len(pixels))]) @ matrix[2]
-    if len(w) and np.mean(w * sign > 0) < config.min_front_share:
+    fit.inlier_share, in_front, std_m = prob.kernels.checked(
+        hn, points, jtj, T_PITCH_INV, prob.bottom, prob.lower,
+        float(config.sigma_px), float(config.inlier_px), float(config.min_front_share),
+    )  # fmt: skip
+    if not in_front:
         fit.reason = "evidence beyond the horizon"
         return fit
-    lower = lower_frame(ev.size)
-    ahead = np.column_stack([lower, np.ones(len(lower))]) @ matrix[2] * sign > 0
-    probes = lower[ahead] if ahead.sum() >= 5 else pixels
-    fit.uncertainty_m = uncertainty_m(prob, hn, jac, probes)
+    fit.uncertainty_m = float(np.median(std_m))
     if not fit.uncertainty_m <= config.max_uncertainty_m:
         fit.reason = "undetermined"
         return fit
@@ -623,42 +412,41 @@ def _checked(prob: "_Problem", ev: Evidence, config: FitConfig, best) -> Fit:
     return fit
 
 
-def _line_starts(ev: Evidence, prob: "_Problem", name: str) -> list:
+def _line_starts(prob: _Problem, name: str) -> list:
     """The linear solve, and its two mirror images when it comes out mirrored (a symmetric set fits both)."""
-    hn = line_start(ev, prob)
+    hn = line_start(prob)
     if hn is None:
         return []
     out = [(name, hn)]
-    m = to_pixels(hn, prob.t_img)
-    if orientation(m, ev.pt_xy) < 0:
+    if prob.kernels.orientation(hn, prob.points.x) < 0:
+        m = to_pixels(hn, prob.t_img)
         for mirror in (_MIRROR_X, _MIRROR_Y):
             out.append((name + "-mirrored", to_normalised(mirror @ m, prob.t_img)))
     return out
 
 
-def _best_refined(prob: _Problem, starts, config: FitConfig, top: int | None = None):
-    """Refine the ``top`` starts of lowest cost (all when None); the valid fit (usable, not mirrored) with the lowest robust cost."""
-    best = None
-    if top is not None and len(starts) > top:
-        # the previous frame's matrix is always refined: two mirror starts must not push it out
-        kept = [s for s in starts if s[0] == "previous"]
-        rest = [s for s in starts if s[0] != "previous"]
-        costs = prob.cost(np.array([h for _, h in rest]))
-        costs = np.where(np.isfinite(costs), costs, np.inf)
-        starts = kept + [rest[i] for i in np.argsort(costs, kind="stable")[:top]]
-    for name, hn0 in starts:
-        try:
-            hn, cost, jac = prob.refine(hn0)
-        except (np.linalg.LinAlgError, ValueError):
-            continue
-        matrix = to_pixels(hn, prob.t_img)
-        if not usable(matrix):
-            continue
-        if orientation(matrix, prob.ev.pt_xy) < 0:
-            continue
-        if best is None or cost < best[2]:
-            best = (name, hn, cost, jac, matrix)
-    return best
+def _to_refine(prob: _Problem, starts: list) -> list:
+    """The previous frame's matrix and the ``refine_top`` other starts of lowest cost."""
+    top = prob.config.refine_top
+    if len(starts) <= top:
+        return starts
+    # the previous matrix is always refined: two mirror starts must not push it out
+    kept = [s for s in starts if s[0] == "previous"]
+    rest = [s for s in starts if s[0] != "previous"]
+    costs = np.array([prob.cost(h) for _, h in rest])
+    costs = np.where(np.isfinite(costs), costs, np.inf)
+    return kept + [rest[i] for i in np.argsort(costs, kind="stable")[:top]]
+
+
+def _best_refined(prob: _Problem, starts: list, points=None):
+    """Refine the starts on ``points`` (all of the problem's when None): the valid fit (usable, not mirrored) with the lowest robust cost."""
+    if not starts:
+        return None
+    index, *fit = prob.kernels.best_refined(
+        np.array([hn for _, hn in starts]), prob.points if points is None else points,
+        int(prob.config.max_evaluations), T_PITCH_INV, prob.t_img,
+    )  # fmt: skip
+    return None if index < 0 else (starts[index][0], *fit)
 
 
 _MIRROR_X = np.array([[-1.0, 0, 105.0], [0, 1, 0], [0, 0, 1]])

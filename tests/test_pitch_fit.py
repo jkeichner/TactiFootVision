@@ -1,10 +1,17 @@
 """The homography fit on synthetic cameras: exact recovery, noise, outliers, the weak cases, the mirror, the Jacobian."""
 
+import os
+import subprocess
+import sys
+import threading
+import time
+
 import numpy as np
 import pytest
 
 from line_points import marking_points, project
 from tactifoot_vision.enums import PitchMarking
+from tactifoot_vision.pitch import _fit_kernels as kernels
 from tactifoot_vision.pitch import fit as S
 from tactifoot_vision.pitch.markings import (
     FLIP_ACROSS,
@@ -132,7 +139,7 @@ def test_minimal_linear_system_four_lines_two_points_each():
     ev = evidence(truth, names=BOX, per_class=2)
     assert len(ev.pt_class) == 8
     prob = S._Problem(ev, S.FitConfig())
-    hn = S.line_start(ev, prob)
+    hn = S.line_start(prob)
     assert hn is not None
     assert pitch_error(S.to_pixels(hn, prob.t_img), truth) < 1e-6
 
@@ -162,7 +169,8 @@ def test_symmetric_evidence_solves_from_templates_and_the_mirror_is_refused():
     truth = VIEWS["centre"]
     ev = evidence(truth, names=SYMMETRIC)
     mirrored = np.array([[-1.0, 0, 105], [0, 1, 0], [0, 0, 1]]) @ truth
-    assert S.orientation(truth, (960, 900)) > 0 > S.orientation(mirrored, (960, 900))
+    at = np.array([[960.0, 900.0, 1.0]])
+    assert kernels.orientation(truth, at) > 0 > kernels.orientation(mirrored, at)
     fit = S.solve(ev, S.FitConfig())  # no previous matrix: the templates
     assert fit.matrix is not None, fit.reason
     assert fit.tried_templates
@@ -206,23 +214,12 @@ def test_template_starts_are_at_least_10_m_apart():
 
 
 def test_previous_start_is_refined_even_when_other_starts_rank_lower(monkeypatch):
-    truth = camera()
-    prob = S._Problem(evidence(truth), S.FitConfig())
-    hn = S.to_normalised(truth, prob.t_img)
-    refined = []
-    original = prob.refine
-    monkeypatch.setattr(
-        prob, "cost", lambda batch: np.array([0.0, 1.0, 2.0])[: len(batch)]
-    )
-    monkeypatch.setattr(prob, "refine", lambda h0: refined.append(h0) or original(h0))
-    starts = [
-        ("lines", hn),
-        ("lines-mirrored", hn),
-        ("other", hn),
-        ("previous", hn * 2),
-    ]
-    S._best_refined(prob, starts, S.FitConfig(), top=2)
-    assert any(np.allclose(h, hn * 2) for h in refined)
+    prob = S._Problem(evidence(camera()), S.FitConfig(refine_top=2))
+    costs = iter([2.0, 0.0, 1.0])
+    monkeypatch.setattr(prob, "cost", lambda hn: next(costs))
+    starts = [(name, None) for name in ("lines", "mirrored", "other", "previous")]
+    refined = [name for name, _ in S._to_refine(prob, starts)]
+    assert refined == ["previous", "mirrored", "other"]
 
 
 @pytest.mark.parametrize("view", VIEWS)
@@ -233,14 +230,139 @@ def test_closed_form_jacobian_matches_finite_differences(view):
     )
     hn0 = S.to_normalised(truth, problem.t_img)
     delta = np.random.default_rng(6).normal(
-        0, 1e-3, 8
+        0, 1e-3, (8, 1)
     )  # away from the start, as inside the LM
-    h = problem.matrix(hn0, delta)
+
+    def residuals(d):
+        return kernels.residuals(kernels.updated(hn0, d), problem.points)
+
     eps = 1e-7
-    steps = problem.matrix(hn0, delta[None] + eps * np.eye(8))
-    numeric = (problem.residuals_of(steps) - problem.residuals_of(h)[None]).T / eps
-    closed = problem.jacobian(hn0, h)
+    steps = [delta + eps * np.eye(8)[:, [i]] for i in range(8)]
+    numeric = np.array([residuals(d) - residuals(delta) for d in steps]).T / eps
+    closed = kernels.jacobian(hn0, kernels.updated(hn0, delta), problem.points)
     assert np.abs(closed - numeric).max() < 1e-4 * np.abs(numeric).max()
+
+
+def test_the_compiled_solve_agrees_with_numpy_and_tells_a_singular_matrix():
+    rng = np.random.default_rng(0)
+    a, b = rng.normal(size=(8, 8)), rng.normal(size=(8, 3))
+    a[0, 0] = 0  # the first pivot is in another row
+    x = b.copy()
+    assert kernels._solve(a.copy(), x)
+    np.testing.assert_allclose(x, np.linalg.solve(a, b), rtol=1e-10)
+    a[:, 3] = 0
+    assert not kernels._solve(a, b)
+
+
+def test_the_uncertainty_is_the_spread_of_the_fit_under_noise():
+    """The covariance's std (m) against the scatter of fits to 200 draws of the noise it assumes."""
+    truth = VIEWS["left box"]
+    config = S.FitConfig(sigma_px=0.5, loss_scale_px=50.0)  # as good as least squares
+    scale = SIZE[0] / S.UNIT_WIDTH  # frame pixels per residual pixel
+    at = np.column_stack([S.lower_frame(SIZE), np.ones(20)])
+    positions = []
+    for seed in range(200):
+        rng = np.random.default_rng(seed)
+        fit = S.solve(evidence(truth, noise_px=0.5 * scale, rng=rng), config, truth)
+        p = at @ fit.matrix.T
+        positions.append(p[:, :2] / p[:, 2:])
+    scatter = np.sqrt(np.var(positions, axis=0).sum(1))
+    assert fit.uncertainty_m == pytest.approx(np.median(scatter), rel=0.2)
+
+
+@pytest.mark.parametrize("name", ["best_refined", "template_costs"])
+def test_the_compiled_fit_lets_other_threads_run(name):
+    prob = S._Problem(evidence(camera(), noise_px=1.0), S.FitConfig())
+    bank = S.template_bank(SIZE)
+    compiled, args, repeats = {
+        "best_refined": (
+            kernels.best_refined,
+            (prob.points, 30, S.T_PITCH_INV, prob.t_img),
+            1,
+        ),
+        "template_costs": (
+            kernels.template_costs,
+            (prob.points, prob.bottom, 50.0),
+            20,
+        ),
+    }[name]
+    compiled(bank[:1], *args)  # compiled before the clock starts
+    # over 0.1 s in one call
+    bank = np.tile(bank, (repeats, 1, 1))
+    worker = threading.Thread(target=compiled, args=(bank, *args))
+    worker.start()
+    turns = 0
+    while worker.is_alive():
+        turns += 1
+        time.sleep(0.001)
+    assert turns > 5  # with the GIL held this thread waits for the whole call
+
+
+def test_a_video_never_compiles_a_function_twice():
+    """A second array type (float32 or write-protected, say) would stop the video for seconds."""
+    ev = evidence(VIEWS["left box"], noise_px=1.0)
+    ev.pt_xy[::9] += 100  # gated out
+    ev.pt_weight = ev.pt_weight.astype(np.float32)
+    ev.pt_class.flags.writeable = False
+    config = S.FitConfig(loss_scale_px=2, sigma_px=1, inlier_px=3)
+    first = S.solve(ev, config)
+    assert "gated" in first.start
+    S.solve(ev, config, previous=np.asfortranarray(first.matrix))
+    S.solve(evidence(VIEWS["centre"], names=SYMMETRIC), config)
+    S.inlier_share(ev, config, first.matrix)
+    called = ("best_refined", "checked", "distances", "residuals", "loss",
+              "usable", "orientation", "template_costs")  # fmt: skip
+    compiled = {n: len(getattr(kernels, n).signatures) for n in called}
+    # 0 when it was only called from another compiled function
+    assert max(compiled.values()) == 1, compiled
+
+
+def test_numba_is_imported_by_the_first_fit_only():
+    code = "import sys, tactifoot_vision.pitch; assert 'numba' not in sys.modules"
+    subprocess.run([sys.executable, "-c", code], check=True)
+
+
+@pytest.mark.parametrize(
+    "broken",
+    [
+        "_CacheLocator.ensure_cache_path",  # no folder can be written
+        "IndexDataCacheFile.save",  # it can, but the disk is full
+        "IndexDataCacheFile.load",  # a damaged or unreadable file
+    ],
+)
+def test_the_fit_compiles_where_its_cache_fails(broken, tmp_path):
+    owner, method = broken.split(".")
+    code = f"""
+import numpy as np
+from numba.core import caching
+
+def refuse(*args):
+    raise OSError("the cache fails")
+
+caching.{owner}.{method} = refuse
+from tactifoot_vision.pitch import _fit_kernels as kernels
+assert np.array_equal(kernels.updated(np.eye(3), np.zeros((8, 1))), np.eye(3))
+"""
+    env = os.environ | {"NUMBA_CACHE_DIR": str(tmp_path)}
+    subprocess.run([sys.executable, "-c", code], check=True, env=env)
+
+
+def test_the_compiled_code_gets_no_index_outside_its_arrays():
+    """It does not check its indices, so this would read other memory."""
+    truth, config = VIEWS["centre"], S.FitConfig()
+    with pytest.raises(ValueError):
+        S.solve(evidence(truth), config, previous=np.eye(2))
+    unknown, short = evidence(truth), evidence(truth)
+    unknown.pt_class[0] = NUM_MARKINGS
+    short.pt_weight = short.pt_weight[1:]
+    for ev in (unknown, short):
+        with pytest.raises(ValueError):
+            S.inlier_share(ev, config, truth)
+
+
+def test_the_sign_of_the_noise_setting_does_not_open_the_uncertainty_guard():
+    ev = evidence(VIEWS["centre"], noise_px=1.0)
+    assert S.solve(ev, S.FitConfig(sigma_px=-100)).reason == "undetermined"
 
 
 def test_view_without_evidence_gives_none():
