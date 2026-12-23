@@ -107,8 +107,9 @@ class FrameResult:
     """Everything the pipeline knows about one video frame.
 
     ``detections`` holds tracked people (players, goalkeepers, referees),
-    ``ball_candidates`` every ball detection of the frame (best confidence
-    first) and ``ball`` the chosen ball among them: the best candidate, until
+    ``ball_candidates`` the ball detections of the frame within the
+    pipeline's ``ball_max_side`` (best confidence first) and ``ball`` the
+    chosen ball among them: the best candidate, until
     a post-process chooses another. The tables export ``ball`` only. All three
     are ``sv.Detections`` whose ``data`` carries:
 

@@ -647,8 +647,10 @@ examples/             one script per functional area
   `track_embedding_samples` their number, so a post-process
   (`assign_roles`) can compare kits without the video. `PipelineResult.load`
   refuses a result saved before results kept them.
-  `FrameResult.ball_candidates` keeps every ball detection of the frame,
-  best confidence first, with its `pitch_xy`; `ball` is the chosen one: the
+  `FrameResult.ball_candidates` keeps the ball detections of the frame
+  whose longer side is at most `Pipeline(ball_max_side=45)` pixels at 1080p
+  (scaled by the frame height; `None` keeps all; larger "balls" are mostly
+  people), best confidence first, with `pitch_xy`; `ball` is the chosen one: the
   best candidate, until `track_ball` chooses another. The tables and
   freeze frames export `ball` only, so they keep one ball row per frame,
   with an `interpolated` flag.
@@ -680,8 +682,11 @@ examples/             one script per functional area
   units to metres of a 105 x 68 m pitch.
 * `track_ball(result, ...)` (`pipeline/ball.py`, registered as
   `track_ball`) chooses one ball per frame among the candidates: it drops
-  candidates that are weak, static, on a painted spot of `result.pitch` or
-  matching a person's box (RF-DETR scores every box in every class), follows
+  candidates that are weak, on a painted spot of `result.pitch`, matching a
+  person's box (RF-DETR scores every box in every class) or, with a
+  `static_window`, static (off by default: it also drops the live ball at
+  rest before a set piece; 20 s suits footage with spare balls lying
+  around, which may otherwise start the track), follows
   the ball with a constant-velocity gate on the pitch, restarts only on a
   confident candidate after `restart_after`, removes outliers (far from the
   balls on both sides, or weak and alone) and fills gaps of up to `max_gap`,
@@ -690,6 +695,27 @@ examples/             one script per functional area
   pitch units are scaled to a 105 x 68 m pitch, so 120 x 80 works the same.
   Frames with no ball chosen get an empty `ball`. Positions are on the pitch
   plane; an airborne ball's is displaced (no ball height).
+  The defaults (`min_confidence` 0.05, `restart_confidence` 0.15, `gate` 3 m
+  + 65 m/s, `max_gap` 2 s, no static test) were tuned on games 2 and 3 of
+  SoccerNet GSR valid with the keypoint homography of the time
+  (`results_reports/ball_detection/04` and `09` on `research/ball-detection`)
+  and checked with the line-network homography on all 58 clips of the split:
+  YOLO11l at 1280, `ball_max_side` 45, every 5th frame with one labelled ball
+  on the pitch, paired 95% intervals over clips. They place the ball within
+  5 m in 86.0% of the frames, against 60.4% for the earlier defaults without
+  the size limit (+25.6 pp [+20.7, +30.4]) and 65.5% for the most confident
+  candidate from 0.15 (+20.5 pp [+14.6, +26.3]). On game 5, outside the
+  tuning: 92.5%, 75.7% and 83.8%. The cost is more wrong balls: 7.5% of all
+  frames have one more than 5 m off, against 5.0% for the earlier defaults.
+  Among the placed balls that is 8.0% against 7.7%, but on game 5 5.2%
+  against 1.6% (+3.6 pp [+1.6, +5.5]), so expect less precision on a new
+  match. With the size limit too, the earlier defaults are wrong in 1.4% of
+  all frames and right in 61.1%. A fifth of the frames get a filled-in ball,
+  17% of those more than 5 m off (`interpolated` marks them). The size limit
+  helps on games 2 and 3 and changes nothing on game 5. The intervals cover clips of three games
+  only. The defaults expect weak ball candidates from the detector
+  (`class_conf={"ball": 0.05}`); one that stops at 0.3 gives 81.4%, with 4.0%
+  of all frames wrong.
 * `smooth_homographies(result, accel_m=None, meas_m=None, gate_chi2=None, reset_after=None, max_gap=None, rate_hz=None)`
   (`pipeline/homographies.py`, registered as `smooth_homographies`; ADR 0005)
   is the temporal filter's whole-video pass. Its settings default to the
