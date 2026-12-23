@@ -31,8 +31,9 @@ def evaluate_lines(
     Each clip's video runs frame by frame through ``model`` and a
     :class:`~tactifoot_vision.pitch.HomographyEstimator` (``estimator``: its
     keyword arguments), as in :meth:`Pipeline.run
-    <tactifoot_vision.pipeline.Pipeline.run>`, using the clip's frame rate (``clip.fps``) and failing with :class:`RuntimeError` if
-    the video does not yield all ``len(clip)`` frames. When
+    <tactifoot_vision.pipeline.Pipeline.run>`, using the clip's frame rate
+    (``clip.fps``) and failing with :class:`RuntimeError` if the video does
+    not yield all ``len(clip)`` frames. When
     ``independent_frames`` is true, the estimator is reset before every frame
     and whole-video smoothing is skipped, so frames of a non-sequential clip
     (such as independent synthetic views) neither seed nor hold across each

@@ -669,7 +669,8 @@ examples/             one script per functional area
   At most `FRAMES_IN_FLIGHT` frames are held at once. An error in a stage, or
   Ctrl-C, stops the run once the calls under way return, and no thread is
   left. A custom model, tracker or embedder is therefore called from a thread
-  of its own, always the same one within a run.
+  of its own, always the same one within a run; torch's per-thread modes
+  (`no_grad`, `autocast`) set around `run` do not reach it there.
   The first UMAP fit of a process compiles for about 7 s; once a run has
   enough crops for UMAP, `TeamClassifier.warm_up` does that on a thread
   during the pass, which saves about 4 s and changes no team.
