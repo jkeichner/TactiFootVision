@@ -1,4 +1,4 @@
-"""A frame's homography as the pipeline makes it (:func:`frame_homography`), and the ``smooth_homographies`` post-process: the temporal filter's RTS pass over a saved result.
+"""The ``smooth_homographies`` post-process: the temporal filter's RTS pass over a saved result.
 
 :class:`~tactifoot_vision.pitch.HomographyEstimator` is causal: it sees only
 past frames. With the whole video at hand, :func:`smooth_homographies` runs
@@ -15,29 +15,12 @@ import logging
 import numpy as np
 
 from tactifoot_vision.enums import PostProcessName
-from tactifoot_vision.models.base import Model
 from tactifoot_vision.pipeline.postprocess import POSTPROCESSES, reproject
 from tactifoot_vision.pipeline.result import PipelineResult
-from tactifoot_vision.pitch.fit import LinePoints
-from tactifoot_vision.pitch.homography import HomographyEstimator
 from tactifoot_vision.pitch.markings import standard_to_pitch
 from tactifoot_vision.pitch.temporal import FilterConfig, HomographyFilter
 
 logger = logging.getLogger(__name__)
-
-
-def frame_homography(
-    line_model: Model, estimator: HomographyEstimator, frame: np.ndarray
-) -> tuple[LinePoints, np.ndarray | None]:
-    """One frame through the line model and the estimator: its line points and its matrix (frame -> pitch).
-
-    The one place both the pipeline and
-    :func:`~tactifoot_vision.evaluation.evaluate_lines` make a frame's
-    homography, so the two cannot drift apart; ``estimator.fit`` then holds
-    the frame's fit.
-    """
-    points = line_model.predict(frame)
-    return points, estimator.update(points, (frame.shape[1], frame.shape[0]))
 
 
 # post-processes that read pitch positions, so they belong after this one

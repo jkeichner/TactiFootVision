@@ -2,6 +2,7 @@
 
 import logging
 from collections.abc import Sequence
+from functools import cache
 from typing import Any, Self
 
 import numpy as np
@@ -156,6 +157,18 @@ class TeamClassifier:
             features = self._umap.transform(features)
         return self._team_of_cluster[self._kmeans.predict(features)]
 
+    def warm_up(self) -> None:
+        """Compile UMAP now (about 7 s, once per process) instead of in the first fit.
+
+        For a caller with other work to do meanwhile: ``Pipeline.run`` calls it
+        on a thread during the video pass. It changes neither the classifier
+        nor its results, and does nothing when the fit will not use UMAP. The
+        neighbour search UMAP takes from 4096 crops on still compiles in the fit.
+        """
+        most = self.max_fit_samples
+        if self.reducer == Reducer.UMAP and (most is None or most >= MIN_UMAP_SAMPLES):
+            _compile_umap()
+
     def _fit_umap(self, features: np.ndarray) -> np.ndarray:
         import umap
 
@@ -173,3 +186,14 @@ class TeamClassifier:
             f"TeamClassifier(embedder={type(self.embedder).__name__}, n_teams={self.n_teams}, "
             f"reducer={self.reducer!r}, fitted={self.is_fitted})"
         )
+
+
+@cache
+def _compile_umap() -> None:
+    """Fit and transform made-up points: numba compiles UMAP's functions at their first call."""
+    import umap
+
+    points = np.random.default_rng(0).normal(size=(40, 8)).astype(np.float32)
+    fitted = umap.UMAP(n_components=3, random_state=0, n_jobs=1).fit(points)
+    # Not all the points: UMAP looks up the embedding of the array it was fitted on.
+    fitted.transform(points[:5])

@@ -2,10 +2,13 @@
 
 import copy
 import logging
-from collections import Counter, defaultdict
-from collections.abc import Sequence
+import threading
+from collections import Counter, defaultdict, deque
+from collections.abc import Callable, Sequence
+from concurrent.futures import CancelledError, Future, ThreadPoolExecutor
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Any, Self
 
 import numpy as np
 import supervision as sv
@@ -15,7 +18,6 @@ from tactifoot_vision.data.annotations import Task
 from tactifoot_vision.data.video import VideoReader, check_frame_range
 from tactifoot_vision.enums import DetectionKey, ObjectKind, Role, TrackerType
 from tactifoot_vision.models.base import Model
-from tactifoot_vision.pipeline.homographies import frame_homography
 from tactifoot_vision.pipeline.result import (
     BALL_ANCHOR,
     NO_TEAM,
@@ -25,14 +27,18 @@ from tactifoot_vision.pipeline.result import (
     PipelineResult,
     project_detections,
 )
-from tactifoot_vision.pitch.homography import HomographyEstimator
+from tactifoot_vision.pitch.fit import LinePoints
+from tactifoot_vision.pitch.homography import HomographyEstimator, HomographyFit
 from tactifoot_vision.pitch.pitch import SoccerPitch
 from tactifoot_vision.pitch.undistortion import FisheyeUndistortion
-from tactifoot_vision.teams.classifier import TeamClassifier
+from tactifoot_vision.teams.classifier import MIN_UMAP_SAMPLES, TeamClassifier
 from tactifoot_vision.teams.crops import extract_crops
 from tactifoot_vision.tracking.base import Tracker, create_tracker
 
 logger = logging.getLogger(__name__)
+
+# Frames Pipeline.run holds at once, from decoded to finished (6 MB each at 1080p).
+FRAMES_IN_FLIGHT = 5
 
 _REFERENCE_HEIGHT = 1080  # px: frame height ball_max_side is given at
 
@@ -223,6 +229,17 @@ class Pipeline:
         The range is checked before any model runs: a negative ``start``, an
         empty range (``end <= start``) or a ``start`` past the last frame is a
         ``ValueError``.
+
+        The detector, the line model, the tracker, the homography estimator
+        and the team embedder each run on a thread of their own, on different
+        frames at once; each still gets the frames one at a time and in order,
+        so the result is that of a serial pass. They share a frame's array: a
+        model or tracker of your own must not write to it, and a
+        ``VideoReader`` of your own must yield a new one per frame. At most
+        ``FRAMES_IN_FLIGHT`` frames are held. An error in any stage, or Ctrl-C,
+        ends the run when the calls under way return (in a process's first run
+        with UMAP that can take the 7 s it compiles) and leaves no thread at
+        work; a second Ctrl-C does not wait for them.
         """
         reader = video if isinstance(video, VideoReader) else VideoReader(video)
         check_frame_range(start, end, stride)
@@ -241,23 +258,50 @@ class Pipeline:
         samples = _TeamSamples(per_key=self.team_samples_per_track)
         frames: list[FrameResult] = []
         keys: list[np.ndarray] = []
-        for position, (index, frame) in enumerate(
+        in_flight: deque[Future[tuple[FrameResult, np.ndarray]]] = deque()
+        with (
+            _Stages() as stages,
             tqdm(
-                reader.frames(start=start, end=end, stride=stride),
                 total=total or None,
                 disable=not progress,
                 desc="Pipeline",
                 unit="frame",
-            )
+            ) as bar,
         ):
-            result = self._process_frame(index, frame, reader.fps)
-            frame_keys = _object_keys(result.detections, samples)
-            if self.team_classifier is not None:
-                self._sample_crops(
-                    frame, result.detections, frame_keys, position, samples
+            classifier = self.team_classifier
+            fits_teams = classifier is not None and (
+                self.refit_teams or not classifier.is_fitted
+            )
+            warm_up: Future[None] | None = None
+
+            def finish_oldest() -> None:
+                nonlocal warm_up
+                # raises what any stage of the frame raised
+                result, frame_keys = in_flight.popleft().result()
+                frames.append(result)
+                keys.append(frame_keys)
+                bar.update()
+                if warm_up is not None:
+                    if warm_up.done():
+                        warm_up.result()  # raises what it raised
+                # Not before: a run with fewer crops uses no UMAP.
+                elif fits_teams and samples.stored >= MIN_UMAP_SAMPLES:
+                    warm_up = stages.submit("teams", classifier.warm_up)
+
+            for position, (index, frame) in enumerate(
+                reader.frames(start=start, end=end, stride=stride)
+            ):
+                in_flight.append(
+                    self._start_frame(
+                        stages, index, frame, reader.fps, position, samples
+                    )
                 )
-            frames.append(result)
-            keys.append(frame_keys)
+                if len(in_flight) >= FRAMES_IN_FLIGHT:
+                    finish_oldest()
+            while in_flight:
+                finish_oldest()
+            if warm_up is not None:
+                warm_up.result()
         logger.info("Processed %d frames of %s", len(frames), reader.path)
         if len(frames) < total:
             logger.warning(
@@ -288,7 +332,57 @@ class Pipeline:
         )
 
     # -------------------------------------------------------------- per frame
-    def _process_frame(self, index: int, frame: np.ndarray, fps: float) -> FrameResult:
+    def _start_frame(
+        self,
+        stages: "_Stages",
+        index: int,
+        frame: np.ndarray,
+        fps: float,
+        position: int,
+        samples: "_TeamSamples",
+    ) -> "Future[tuple[FrameResult, np.ndarray]]":
+        """Hand one frame to every stage; the future gives its result and object keys."""
+        size = (frame.shape[1], frame.shape[0])
+        found = stages.submit("detect", self._detect, frame)
+        tracked = stages.submit("track", lambda: self._track(found.result()[0], frame))
+        points = fitted = None
+        if self.line_model is not None:
+            points = stages.submit("lines", self.line_model.predict, frame)
+            fitted = stages.submit("fit", lambda: self._fit(points.result(), size))
+
+        def finish() -> tuple[FrameResult, np.ndarray]:
+            people, masks = tracked.result()
+            candidates = found.result()[1]
+            matrix, fit = (
+                (self.fixed_homography, None) if fitted is None else fitted.result()
+            )
+            people.data[DetectionKey.PITCH_XY] = project_detections(
+                people, PERSON_ANCHOR, matrix, self.undistortion
+            )
+            candidates.data[DetectionKey.PITCH_XY] = project_detections(
+                candidates, BALL_ANCHOR, matrix, self.undistortion
+            )
+            people.data[DetectionKey.TEAM_ID] = np.full(len(people), NO_TEAM, dtype=int)
+            keys = _object_keys(people, samples)
+            if self.team_classifier is not None:
+                self._sample_crops(frame, people, keys, position, samples)
+            result = FrameResult(
+                index=index,
+                timestamp=index / fps,
+                detections=people,
+                ball=copy.deepcopy(candidates[:1]),  # a slice would share their arrays
+                ball_candidates=candidates,
+                line_points=None if points is None else points.result(),
+                homography=matrix,
+                masks=masks,
+                homography_fit=fit,
+            )
+            return result, keys
+
+        return stages.submit("finish", finish)
+
+    def _detect(self, frame: np.ndarray) -> tuple[sv.Detections, sv.Detections]:
+        """The people of a frame and its ball candidates, best first."""
         detections = self.detector.predict(frame)
         if DetectionKey.CLASS_NAME not in detections.data:
             if len(detections):
@@ -308,6 +402,12 @@ class Pipeline:
             people = people[
                 np.isin(people.data[DetectionKey.CLASS_NAME], self.include_classes)
             ]
+        return people, candidates
+
+    def _track(
+        self, people: sv.Detections, frame: np.ndarray
+    ) -> tuple[sv.Detections, ObjectMasks | None]:
+        """The tracked people, and their masks when they are kept."""
         if self.tracker is not None:
             people = self.tracker.update(people, frame)
         # Full-frame masks (SAM2) cost ~2 MB per object per 1080p frame: keep crops only.
@@ -315,32 +415,13 @@ class Pipeline:
         if self.keep_masks and people.mask is not None:
             masks = ObjectMasks.from_dense(people.mask)
         people.mask = None
+        return people, masks
 
-        line_points, fit = None, None
-        matrix = self.fixed_homography
-        if self.line_model is not None:
-            line_points, matrix = frame_homography(
-                self.line_model, self.homography, frame
-            )
-            fit = self.homography.fit
-        people.data[DetectionKey.PITCH_XY] = project_detections(
-            people, PERSON_ANCHOR, matrix, self.undistortion
-        )
-        candidates.data[DetectionKey.PITCH_XY] = project_detections(
-            candidates, BALL_ANCHOR, matrix, self.undistortion
-        )
-        people.data[DetectionKey.TEAM_ID] = np.full(len(people), NO_TEAM, dtype=int)
-        return FrameResult(
-            index=index,
-            timestamp=index / fps,
-            detections=people,
-            ball=copy.deepcopy(candidates[:1]),  # a slice would share their arrays
-            ball_candidates=candidates,
-            line_points=line_points,
-            homography=matrix,
-            masks=masks,
-            homography_fit=fit,
-        )
+    def _fit(
+        self, points: LinePoints, size: tuple[int, int]
+    ) -> tuple[np.ndarray | None, HomographyFit | None]:
+        matrix = self.homography.update(points, size)
+        return matrix, self.homography.fit
 
     def _sample_crops(
         self,
@@ -431,6 +512,61 @@ class Pipeline:
         )
 
 
+class _Stages:
+    """One worker thread per stage of the pass.
+
+    A stage gets the frames in the order they were submitted, one at a time,
+    while the other stages work on other frames. Leaving the ``with`` block
+    (an exception, Ctrl-C) drops the waiting work and returns once the threads
+    have ended. Every step of that can be repeated, as Ctrl-C may interrupt it.
+    """
+
+    def __init__(self) -> None:
+        self._pools: dict[str, ThreadPoolExecutor] = {}
+        self._threads: list[threading.Thread] = []
+        self._stopped = False
+
+    def submit[T](self, stage: str, work: Callable[..., T], *args: Any) -> Future[T]:
+        if stage not in self._pools:
+            self._pools[stage] = ThreadPoolExecutor(
+                1, f"pipeline-{stage}", initializer=self._sign_in
+            )
+
+        def call() -> T:
+            if self._stopped:
+                raise CancelledError  # to a stage that waits for this result
+            return work(*args)
+
+        return self._pools[stage].submit(call)
+
+    def _sign_in(self) -> None:
+        # A pool notes a thread only after starting it, and Ctrl-C can come in
+        # between; so each thread does it itself, before its first call.
+        self._threads.append(threading.current_thread())
+
+    def __enter__(self) -> Self:
+        return self
+
+    def __exit__(self, error: type[BaseException] | None, *_: object) -> None:
+        try:
+            self._end()
+        except KeyboardInterrupt:
+            # A first Ctrl-C can land here too, and waits; a second one gives up.
+            if error is not KeyboardInterrupt:
+                self._end()
+            raise
+
+    def _end(self) -> None:
+        self._stopped = True
+        # Wake every thread before waiting for one: a second Ctrl-C ends the wait.
+        for pool in self._pools.values():
+            pool.shutdown(wait=False)
+        for pool in self._pools.values():
+            pool.shutdown()
+        for thread in self._threads:
+            thread.join()
+
+
 @dataclass
 class _TeamSamples:
     """Crop embeddings collected during the pass, at most ``per_key`` per track.
@@ -444,6 +580,7 @@ class _TeamSamples:
     by_key: dict[int, list[np.ndarray]] = field(default_factory=dict)
     offered: Counter[int] = field(default_factory=Counter)
     seen: set[int] = field(default_factory=set)
+    stored: int = 0  # embeddings held, over all keys
     next_untracked: int = -1  # untracked detections get unique negative keys
     _pending: dict[int, int] = field(default_factory=dict)  # key -> slot to fill
     _rng: np.random.Generator = field(default_factory=lambda: np.random.default_rng(0))
@@ -470,6 +607,7 @@ class _TeamSamples:
             rows[slot] = value
         else:
             rows.append(value)
+            self.stored += 1
 
     @property
     def keys(self) -> list[int]:

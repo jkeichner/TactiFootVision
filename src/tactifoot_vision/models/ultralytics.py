@@ -49,6 +49,7 @@ class _UltralyticsModel(Model):
         iou: float = 0.7,
         imgsz: int | None = None,
         resize: Resize | str = Resize.LETTERBOX,
+        fp16: bool = True,
         device: str | None = None,
     ) -> None:
         """
@@ -70,11 +71,16 @@ class _UltralyticsModel(Model):
                   from those bands and miss without them. The square is
                   resized to ``imgsz``, by default the size the checkpoint
                   was trained at.
+            fp16: predict in half precision on CUDA; ``False`` keeps float32, as
+                on every other device; set it on cards that compute NaN in
+                half precision (GTX 16xx). Training and exported models are
+                not affected.
             device: ``"cpu"``, ``"cuda"``, ``"cuda:1"``, ...; ``None`` picks CUDA if available.
         """
         self.iou = iou
         self.imgsz = imgsz
         self.resize = Resize.parse(resize, "resize")
+        self.fp16 = fp16
         super().__init__(weights, conf=conf, device=device)
 
     def _load(self, weights: str | Path | None) -> None:
@@ -89,6 +95,8 @@ class _UltralyticsModel(Model):
                 f"{weights} is a {model.task!r} checkpoint but {type(self).__name__} "
                 f"needs a {self.task.value!r} one"
             )
+        if _is_network(model.model):
+            _decode_boxes_in_float32(model.model)
         self._yolo = model
 
     @property
@@ -105,6 +113,9 @@ class _UltralyticsModel(Model):
             "device": self.device,
             "verbose": False,
         }
+        on_cuda = self.device.startswith("cuda")
+        if self.fp16 and on_cuda and _is_network(self._yolo.model):
+            options["quantize"] = 16
         size = self.imgsz
         shift = np.zeros(2, np.float32)
         if self.resize == Resize.SQUARE:
@@ -371,6 +382,7 @@ class YOLODetector(_UltralyticsModel):
         iou: float = 0.7,
         imgsz: int | None = None,
         resize: Resize | str = Resize.LETTERBOX,
+        fp16: bool = True,
         device: str | None = None,
     ) -> None:
         """
@@ -385,11 +397,19 @@ class YOLODetector(_UltralyticsModel):
             imgsz: inference size; ``None`` keeps the size the model was trained at.
             resize: ``"letterbox"`` or ``"square"``, as for every Ultralytics
                 backend: how the image becomes the model's input.
+            fp16: predict in half precision on CUDA (1.6x faster there);
+                ``False`` keeps float32, as on every other device.
             device: ``"cpu"``, ``"cuda"``, ``"cuda:1"``, ...; ``None`` picks CUDA if available.
         """
         self.class_conf = check_class_conf(class_conf)
         super().__init__(
-            weights, conf=conf, iou=iou, imgsz=imgsz, resize=resize, device=device
+            weights,
+            conf=conf,
+            iou=iou,
+            imgsz=imgsz,
+            resize=resize,
+            fp16=fp16,
+            device=device,
         )
 
     def predict(self, image: np.ndarray) -> sv.Detections:
@@ -401,6 +421,32 @@ class YOLODetector(_UltralyticsModel):
             self.class_names, dtype=str
         )[detections.class_id.astype(int)]
         return self._apply_class_conf(detections)
+
+
+def _is_network(model: Any) -> bool:
+    """Whether Ultralytics holds a PyTorch network; of an exported model it holds the path."""
+    from torch import nn
+
+    return isinstance(model, nn.Module)
+
+
+def _decode_boxes_in_float32(network: Any) -> None:
+    """Make a network that predicts in fp16 compute its boxes in float32.
+
+    Ultralytics decodes them in the network's precision, and fp16 has whole
+    pixels only from 1024 up: at an input width of 1280 a box near the right
+    edge moves in steps of 1.5 px of a 1080p frame. The distances the head
+    predicts are small numbers, so from them on float32 costs nothing.
+    """
+    from ultralytics.nn.modules import Detect
+
+    for module in network.modules():
+        if isinstance(module, Detect):
+            module.dfl.register_forward_hook(_to_float32)
+
+
+def _to_float32(_module: Any, _inputs: Any, output: Any) -> Any:
+    return output.float()
 
 
 def _trained_size(yolo: Any) -> int:

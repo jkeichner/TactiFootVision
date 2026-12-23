@@ -105,7 +105,7 @@ src/tactifoot_vision/
   pipeline/           pipeline.py (Pipeline), result.py (FrameResult, PipelineResult),
                       postprocess.py (POSTPROCESSES, reproject, remap_track_ids),
                       ball.py (track_ball), tracks.py (join_tracks), roles.py (assign_roles),
-                      homographies.py (frame_homography, smooth_homographies)
+                      homographies.py (smooth_homographies)
   analysis/           direction.py (attack_direction), carriers.py (ball_carriers,
                       possession, passes, pass_counts, carrier_table),
                       velocity.py (velocities), space.py (space_control),
@@ -380,6 +380,11 @@ examples/             one script per functional area
   or `"square"` (padded to a centred grey square, as Ultralytics letterboxes
   training images, and resized to the checkpoint's training size unless
   `imgsz` is given). Outputs are in image pixels either way.
+  On CUDA it predicts in fp16 (`fp16=False` keeps float32): about 9
+  instead of 14 ms per frame for YOLO11l at 1280 on an RTX 4070 Ti SUPER, with
+  mAP and recall within noise on SoccerNet GSR valid. The boxes are decoded in
+  float32, because Ultralytics' fp16 decoding moves them in steps of up to
+  1.5 px of a 1080p frame. Exported models are not affected.
 * `lines` (`PitchLineModel`, ADR 0005): a ResNet encoder and an FPN decoder
   to stride 2 or 4 (`backbone`, `stride`, `width` shape a new network; a
   checkpoint carries its own), 20 heatmaps, one per `PitchMarking`.
@@ -658,6 +663,20 @@ examples/             one script per functional area
   With `keep_masks=True` the tracker's segmentation masks (SAM2) are kept in
   `FrameResult.masks` as `ObjectMasks`: each mask cropped to the pixels it
   covers, so memory grows with the people's area, not the frame area.
+  `Pipeline.run` gives each stage of the pass (detector, line model, tracker,
+  homography fit, projection with the team crops) one thread, and the calling
+  thread decodes. A stage gets the frames in order, one at a time, while the
+  others work on other frames, so the result is the one a serial pass gives.
+  At most `FRAMES_IN_FLIGHT` frames are held at once. An error in a stage, or
+  Ctrl-C, stops the run once the calls under way return, and no thread is
+  left at work. A custom model, tracker or embedder is therefore called from a
+  thread of its own, always the same one within a run, and must not write to
+  the frame, which other stages read (a custom `VideoReader` yields a new
+  array per frame); torch's per-thread modes (`no_grad`, `autocast`) set
+  around `run` do not reach it there.
+  The first UMAP fit of a process compiles for about 7 s; once a run has
+  enough crops for UMAP, `TeamClassifier.warm_up` does that on a thread
+  during the pass, which saves about 4 s and changes no team.
   At the end of the pass (ADR 0002) every track gets one team by majority
   vote over its crops (a bounded random sample of `team_samples_per_track`
   crops per track, taken during the pass), so every frame of a track carries

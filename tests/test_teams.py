@@ -88,6 +88,8 @@ def test_classifier_splits_two_kits_with_deterministic_numbering():
 def test_classifier_with_umap():
     crops = _crops(RED, 25, 0) + _crops(BLUE, 25, 1)
     classifier = TeamClassifier(MeanColorEmbedder(), umap_neighbors=10)
+    classifier.warm_up()
+    assert not classifier.is_fitted
     labels = classifier.fit_predict(crops)
     assert len(set(labels[:25])) == 1 and len(set(labels[25:])) == 1
     assert labels[0] != labels[-1]
@@ -95,6 +97,43 @@ def test_classifier_with_umap():
         TeamClassifier(MeanColorEmbedder(), umap_neighbors=10).fit_predict(crops),
         labels,
     )
+
+
+@pytest.mark.parametrize(
+    ("options", "compiles"),
+    [({}, 1), ({"max_fit_samples": 10}, 0), ({"reducer": None}, 0)],
+)
+def test_warm_up_compiles_only_what_the_fit_will_use(monkeypatch, options, compiles):
+    from tactifoot_vision.teams import classifier as module
+
+    calls = []
+    monkeypatch.setattr(module, "_compile_umap", lambda: calls.append("umap"))
+    TeamClassifier(MeanColorEmbedder(), **options).warm_up()
+    assert calls == ["umap"] * compiles
+
+
+def test_warm_up_transforms_points_umap_has_not_seen(monkeypatch):
+    """UMAP answers for the array it was fitted on without computing, so that would compile nothing."""
+    import umap
+
+    from tactifoot_vision.teams import classifier as module
+
+    transformed = []
+
+    class FakeUMAP:
+        def __init__(self, **_):
+            pass
+
+        def fit(self, points):
+            self.fitted = points
+            return self
+
+        def transform(self, points):
+            transformed.append(not np.array_equal(points, self.fitted))
+
+    monkeypatch.setattr(umap, "UMAP", FakeUMAP)
+    module._compile_umap.__wrapped__()
+    assert transformed == [True]
 
 
 def test_classifier_embedding_api_matches_crop_api():
