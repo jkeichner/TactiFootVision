@@ -254,14 +254,29 @@ def test_ctrl_c_stops_the_run_and_leaves_no_thread(video):
     assert max(t for _, t in log) < FRAMES - 1
 
 
+def test_ctrl_c_while_a_thread_starts_waits_for_it_too():
+    def interrupt() -> None:  # the main thread is still inside Thread.start
+        signal.pthread_kill(threading.main_thread().ident, signal.SIGINT)
+        time.sleep(0.1)
+
+    with pytest.raises(KeyboardInterrupt), module._Stages() as stages:
+        stages.submit("slow", interrupt)
+        time.sleep(1)
+    assert _pipeline_threads() == []
+
+
 def test_ctrl_c_while_the_stages_end_waits_for_them_too():
+    body_done = threading.Event()
+
     def interrupt() -> None:
+        assert body_done.wait(5)
         time.sleep(0.1)  # by now the main thread waits for this call
         signal.pthread_kill(threading.main_thread().ident, signal.SIGINT)
         time.sleep(0.1)
 
     with pytest.raises(KeyboardInterrupt), module._Stages() as stages:
         stages.submit("slow", interrupt)
+        body_done.set()
     assert _pipeline_threads() == []
 
 

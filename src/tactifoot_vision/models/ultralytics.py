@@ -72,7 +72,8 @@ class _UltralyticsModel(Model):
                   resized to ``imgsz``, by default the size the checkpoint
                   was trained at.
             fp16: predict in half precision on CUDA; ``False`` keeps float32, as
-                on every other device. Training is not affected, and an
+                on every other device; set it on cards that compute NaN in
+                half precision (GTX 16xx). Training is not affected, and an
                 exported model keeps the precision it was exported in.
             device: ``"cpu"``, ``"cuda"``, ``"cuda:1"``, ...; ``None`` picks CUDA if available.
         """

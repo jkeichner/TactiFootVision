@@ -2,6 +2,7 @@
 
 import copy
 import logging
+import threading
 from collections import Counter, defaultdict, deque
 from collections.abc import Callable, Sequence
 from concurrent.futures import Future, ThreadPoolExecutor
@@ -522,11 +523,19 @@ class _Stages:
 
     def __init__(self) -> None:
         self._pools: dict[str, ThreadPoolExecutor] = {}
+        self._threads: list[threading.Thread] = []
 
     def submit[T](self, stage: str, work: Callable[..., T], *args: Any) -> Future[T]:
         if stage not in self._pools:
-            self._pools[stage] = ThreadPoolExecutor(1, f"pipeline-{stage}")
+            self._pools[stage] = ThreadPoolExecutor(
+                1, f"pipeline-{stage}", initializer=self._sign_in
+            )
         return self._pools[stage].submit(work, *args)
+
+    def _sign_in(self) -> None:
+        # A pool notes a thread only after starting it, and Ctrl-C can come in
+        # between; so each thread does it itself, before its first call.
+        self._threads.append(threading.current_thread())
 
     def __enter__(self) -> Self:
         return self
@@ -546,6 +555,8 @@ class _Stages:
             pool.shutdown(wait=False, cancel_futures=True)
         for pool in self._pools.values():
             pool.shutdown()
+        for thread in self._threads:
+            thread.join()
 
 
 @dataclass

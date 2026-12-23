@@ -670,8 +670,9 @@ examples/             one script per functional area
   Ctrl-C, stops the run once the calls under way return, and no thread is
   left. A custom model, tracker or embedder is therefore called from a thread
   of its own, always the same one within a run, and must not write to the
-  frame, which other stages read; torch's per-thread modes (`no_grad`,
-  `autocast`) set around `run` do not reach it there.
+  frame, which other stages read (a custom `VideoReader` yields a new array
+  per frame); torch's per-thread modes (`no_grad`, `autocast`) set around
+  `run` do not reach it there.
   The first UMAP fit of a process compiles for about 7 s; once a run has
   enough crops for UMAP, `TeamClassifier.warm_up` does that on a thread
   during the pass, which saves about 4 s and changes no team.
