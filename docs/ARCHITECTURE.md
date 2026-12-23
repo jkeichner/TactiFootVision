@@ -95,7 +95,8 @@ src/tactifoot_vision/
                       probability.py (xG metrics, group bootstrap),
                       __init__ (evaluate dispatcher)
   pitch/              pitch.py (SoccerPitch, pitch_markings), markings.py (the 20 markings'
-                      geometry), fit.py (the homography fit: LinePoints, FitConfig, solve),
+                      geometry), fit.py (the homography fit: LinePoints, FitConfig, solve)
+                      with _fit_kernels.py (its arithmetic, compiled by numba),
                       homography.py (HomographyEstimator, HomographyFit), temporal.py (FilterConfig,
                       HomographyFilter: the Kalman filter and its RTS pass),
                       undistortion.py (FisheyeUndistortion), projection.py (project_points)
@@ -131,7 +132,7 @@ examples/             one script per functional area
 * **Pitch coordinates** start in a corner, with `x` along the length and `y`
   across. The default pitch is 105×68 m; `SoccerPitch(120, 80)` gives StatsBomb units.
 * **Heavy imports** (`torch`, `ultralytics`, `rfdetr`, `transformers`, `umap`,
-  `matplotlib`) happen inside functions/methods, never at module top level of a
+  `numba`, `matplotlib`) happen inside functions/methods, never at module top level of a
   subpackage `__init__`. Importing `tactifoot_vision.models` must not import
   ultralytics or rfdetr.
 * **Logging** goes through `logging.getLogger(__name__)`, never `print`. Users
@@ -810,7 +811,9 @@ examples/             one script per functional area
   marking's image line (`H^T L`) or circle (Sampson distance to `H^T C H`),
   in pixels of the frame scaled to 960 wide; Hartley-normalised,
   `H = H0 (I + D)`, Levenberg-Marquardt on a soft-L1 loss (2 px) with the
-  Jacobian in closed form. Starts: a linear solve with every point on its
+  Jacobian in closed form. numba compiles this arithmetic
+  (`pitch/_fit_kernels.py`) at the first fit, 4 to 10 s once per machine
+  (ADR 0005), and it runs without the GIL, so other threads work meanwhile. Starts: a linear solve with every point on its
   line, and its mirror images when it comes out mirrored; the previous
   matrix; and, only without one, the 3 best distinct cameras of a bank of
   1,440 main-camera views. Points the fit leaves over 8 px off are dropped
