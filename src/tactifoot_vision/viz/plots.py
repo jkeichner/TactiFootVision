@@ -325,14 +325,14 @@ def _loss_series(history: pd.DataFrame) -> dict[str, dict[str, pd.Series]]:
     groups: dict[str, dict[str, pd.Series]] = {}
     for column in history.columns:
         lower = str(column).strip().lower()
-        if "loss" not in lower or lower.startswith("ema"):  # RF-DETR EMA duplicates
+        if "loss" not in lower:
             continue
         if (values := _numeric(history[column])) is None:
             continue
         split, name = _split_prefix(lower)
         if re.search(
-            r"_\d+$|_enc$|unscaled", name
-        ):  # RF-DETR per-layer / unscaled copies
+            r"_\d+$|_enc$|_aux$|unscaled", name
+        ):  # RF-DETR per-layer / averaged / unscaled copies
             continue
         core = name.replace("loss", "").strip("_/ ") or "total"
         groups.setdefault(f"{core} loss", {})[split] = values
@@ -345,17 +345,7 @@ def _metric_series(history: pd.DataFrame) -> dict[str, dict[str, pd.Series]]:
     for column in history.columns:
         name = str(column).strip()
         lower = name.lower()
-        if "loss" in lower or lower.startswith("ema"):
-            continue
-        if "coco_eval_bbox" in lower:  # RF-DETR: list of the 12 COCO stats per epoch
-            stats = history[column].map(
-                lambda v: list(v)[:3]
-                if isinstance(v, list | tuple | np.ndarray)
-                else [np.nan] * 3
-            )
-            table = pd.DataFrame(stats.tolist(), index=history.index, dtype=float)
-            for i, label in enumerate(("mAP50-95", "mAP50", "mAP75")):
-                groups.setdefault("box", {})[label] = table[i]
+        if "loss" in lower or "/ema_" in lower:  # RF-DETR EMA duplicates
             continue
         kind = ""
         if lower.startswith("metrics/"):
@@ -385,8 +375,8 @@ def plot_training(
     """Loss curves (train vs validation, one panel per loss term) and validation metrics.
 
     Understands Ultralytics ``results.csv`` columns (``train/box_loss``,
-    ``metrics/mAP50(B)``, ...) and RF-DETR logs (``train_loss``, ``test_loss``,
-    ``test_coco_eval_bbox``, ...). The best epoch of the headline metric is marked.
+    ``metrics/mAP50(B)``, ...) and RF-DETR's ``metrics.csv`` (``train/loss``,
+    ``val/loss``, ``val/mAP_50_95``, ...). The best epoch of the headline metric is marked.
     ``skip_losses`` leaves loss terms out by name (``("dfl",)`` drops
     Ultralytics' distribution focal loss). ``transparent`` draws on no
     background, in a grey that reads on light and dark pages; save such a
@@ -438,7 +428,6 @@ def plot_training(
         rows = math.ceil(len(panels) / cols)
         fig = _new_figure(4.4 * cols, 3.1 * rows + 0.5)
         axes = list(fig.subplots(rows, cols, squeeze=False).flat)
-        marker = "o" if len(history) < 3 else None
         for ax, (title, series) in zip(axes, panels, strict=False):
             ax.yaxis.grid(True)
             ax.set_axisbelow(True)
@@ -455,9 +444,9 @@ def plot_training(
                     (Split.VALID, _SERIES[1]),
                 ):
                     if split in series:
-                        ax.plot(epochs, series[split], color=color, marker=marker)
+                        _plot_series(ax, epochs, series[split], color=color)
             else:
-                _plot_metric_panel(ax, epochs, series, marker)
+                _plot_metric_panel(ax, epochs, series)
         for ax in axes[len(panels) :]:
             ax.set_visible(False)
         if losses:
@@ -499,8 +488,17 @@ def _transparent_theme(on: bool) -> AbstractContextManager:
     })  # fmt: skip
 
 
+def _plot_series(
+    ax: "Axes", epochs: np.ndarray, values: pd.Series, **style: object
+) -> None:
+    """A line through the epochs with a value: RF-DETR can validate every few epochs only."""
+    known = values.notna().to_numpy()
+    marker = "o" if known.sum() < 3 else None
+    ax.plot(epochs[known], values[known], marker=marker, **style)
+
+
 def _plot_metric_panel(
-    ax: "Axes", epochs: np.ndarray, series: dict[str, pd.Series], marker: str | None
+    ax: "Axes", epochs: np.ndarray, series: dict[str, pd.Series]
 ) -> None:
     import matplotlib as mpl
 
@@ -508,7 +506,7 @@ def _plot_metric_panel(
     labels = sorted(series, key=lambda m: order.index(m) if m in order else len(order))
     for label in labels:
         color = _METRIC_COLORS.get(label, _MUTED)
-        ax.plot(epochs, series[label], color=color, label=label, marker=marker)
+        _plot_series(ax, epochs, series[label], color=color, label=label)
     headline = labels[0]
     values = series[headline].to_numpy(dtype=float)
     if np.isfinite(values).any():

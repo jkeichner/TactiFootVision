@@ -39,8 +39,9 @@ def evaluate_detector(
         max_images: score only the first ``max_images`` images of the split.
 
     Note:
-        Like ``supervision``'s metric, images without ground-truth objects do
-        not contribute, so false positives on empty images are not penalised.
+        The numbers are those of COCO's evaluator, false positives on images
+        without ground-truth objects included. Before 2026-12 those did not
+        count, and the older ``supervision`` scored a little lower.
     """
     from supervision.metrics import MeanAveragePrecision
 
@@ -86,9 +87,10 @@ def evaluate_detector(
             }
         )
     metrics = DetectionMetrics(
-        map50_95=float(result.map50_95),
-        map50=float(result.map50),
-        map75=float(result.map75),
+        # -1 when the split has no ground-truth objects at all
+        map50_95=max(float(result.map50_95), 0.0),
+        map50=max(float(result.map50), 0.0),
+        map75=max(float(result.map75), 0.0),
         per_class=pd.DataFrame(rows).set_index("class_name"),
         num_images=len(samples),
     )

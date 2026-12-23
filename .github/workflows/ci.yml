@@ -76,8 +76,8 @@ jobs:
       - run: >-
           .venv-colab/bin/python -m pip install -q --disable-pip-version-check
           --index-url https://download.pytorch.org/whl/cpu --extra-index-url https://pypi.org/simple
-          -c tests/colab-constraints.txt dist/*.whl pytest pytest-xdist nbclient nbformat ipykernel hatchling hatch-vcs
-      - name: no Colab version downgraded; the package and the team embedder import
+          -c tests/colab-constraints.txt "$(echo dist/*.whl)[rfdetr]" pytest pytest-xdist nbclient nbformat ipykernel hatchling hatch-vcs
+      - name: no Colab version downgraded; the package, the team embedder and RF-DETR import
         run: |
           .venv-colab/bin/python - <<'PY'
           import importlib.metadata as metadata
@@ -91,7 +91,10 @@ jobs:
           installed = {d.metadata["Name"].lower().replace("_", "-"): d.version for d in metadata.distributions()}
           differ = {n: (v, installed[n]) for n, v in pins.items() if n in installed and installed[n].split("+")[0] != v}
           assert not differ, f"installed versions differ from the Colab constraints: {differ}"
+          import faster_coco_eval
+          import rfdetr.training
           import tactifoot_vision as tv
+          import torch_linear_assignment
           from transformers import SiglipImageProcessor, SiglipVisionModel
 
           print("tactifoot-vision", tv.__version__, "imports; Pipeline:", tv.Pipeline.__name__)
