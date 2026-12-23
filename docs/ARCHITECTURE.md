@@ -71,7 +71,7 @@ src/tactifoot_vision/
   __init__.py         lazy submodules + flat shortcuts (tv.load_dataset, tv.train, tv.Pipeline, ...)
   registry.py         Registry[T]
   enums.py            StrEnum vocabularies (Role, DetectionKey, Split, modes, registry names)
-  utils.py            setup_logging, resolve_device, require_extra, ensure_dir, cache_dir, next_run_dir
+  utils.py            setup_logging, resolve_device, autocast_dtype, require_extra, ensure_dir, cache_dir, next_run_dir
   run_file.py         run files: load (+ overrides, key checks), RunFile.run / build_pipeline / render_video; presets / preset
   run_files/          the shipped presets (default.yaml, rfdetr_sam2.yaml)
   cli.py              `tactifoot` command (init / run / train / evaluate /
@@ -565,6 +565,17 @@ examples/             one script per functional area
   camera predictor with detector-driven re-seeding of new objects). Detections
   overlapping a tracked box never become new tracks; a track whose mask is
   empty on a re-seed frame loses its id.
+  On CUDA, SAM2 runs under bf16 autocast where the GPU has bf16 natively and under
+  fp16 autocast elsewhere (SAM2 itself always stores its mask memory in bf16).
+  Set it up with the `sam2` extra, a clone of
+  [segment-anything-2-real-time](https://github.com/Gy920/segment-anything-2-real-time)
+  and a checkpoint in the clone's `checkpoints/`. Do not build the clone's
+  compiled extension (`sam2/_C.so`): running without it is the supported setup,
+  and the tracker silences SAM2's warning about it. The extension fills mask
+  holes of up to 8 low-resolution pixels. On 30 broadcast frames with 24 objects
+  that changed 2 mask pixels, no id and no measurable time. It has to be
+  rebuilt for every torch version, by an nvcc of torch's CUDA version and a host
+  compiler that nvcc accepts (nvcc 13.2 fails with GCC 16).
 * `TeamClassifier(embedder="siglip" | "resnet" | Embedder, n_teams=2, reducer="umap" | None)`:
   `fit(crops)`, `predict(crops)`, `fit_predict(crops)`; `extract_crops(frame, boxes, scale=0.8, center_ratio=0.6)`.
   Fits on at most `max_fit_samples` embeddings (at least `n_teams`, checked
@@ -997,7 +1008,13 @@ writes their tables).
 * `render_video(result, source, output, annotator=None, radar=None,
   overlay_position="bottom-center", overlay_width_fraction=0.25,
   overlay_alpha=0.8, overlay_padding=10, fps=None, progress=True,
-  birds_eye=False, ball_carriers=None)` → output path; `source=None` uses `result.video_path`.
+  birds_eye=False, ball_carriers=None, workers=None)` → output path; `source=None` uses `result.video_path`.
+  The calling thread decodes, `workers` threads draw (default half the CPUs,
+  at most 4) and one thread encodes in frame order, with at most
+  `2 * workers + 2` frames in flight, so memory does not grow with the video.
+  The video does not depend on `workers`. The threads share the annotator and
+  the radar and call them in no fixed order, which ADR 0003 allows; a subclass
+  that keeps state needs `workers=1`.
   The annotator and the radar get `history=result.window(index, seconds)` for
   the longest `trail_seconds` among them, `None` without a trail; the overlay
   radar gets `frame_size=result.frame_size`. A radar with `velocity_seconds`
@@ -1018,7 +1035,7 @@ writes their tables).
   `RuntimeError` when the source lacks a result frame, and deletes the
   partial output when rendering fails. `viz.video.check_render_options(**options)`
   takes any `render_video` keyword arguments and checks the overlay settings,
-  `fps` and `birds_eye` without a radar among them, so a new `render_video`
+  `fps`, `workers` and `birds_eye` without a radar among them, so a new `render_video`
   parameter reaches run files without edits.
 * `show(images, titles=None, cols=...)`, `show_samples(dataset, split, n)`,
   `show_augmentations(dataset, transform, n)`, `plot_training(train_result)`,
