@@ -503,6 +503,8 @@ def test_real_video_pipeline(tmp_path, detector_weights, line_weights):
 def test_rfdetr_compiles_beside_the_line_network(rfdetr_football_weights, line_weights):
     """The detector's first predict compiles on its stage's thread while the line
     network runs on another: both give what they give alone."""
+    if not tv.utils.resolve_device().startswith("cuda"):
+        pytest.skip("compiles only on CUDA")
     video = ROOT / "data" / "videos" / "broadcast_60s.mp4"
     if not video.is_file():
         pytest.skip("real video not available")
@@ -512,10 +514,12 @@ def test_rfdetr_compiles_beside_the_line_network(rfdetr_football_weights, line_w
         video, end=30, progress=False
     )
     assert len(result) == 30
+    # Its own copy, compiled with nothing beside it.
+    reference = tv.load_model("rfdetr", rfdetr_football_weights)
     capture = cv2.VideoCapture(str(video))
     for frame in result.frames:
         image = capture.read()[1]
-        alone = detector(image)
+        alone = reference(image)
         ball = alone.data["class_name"] == "ball"
         assert len(frame.detections) > 10
         np.testing.assert_array_equal(frame.detections.xyxy, alone.xyxy[~ball])

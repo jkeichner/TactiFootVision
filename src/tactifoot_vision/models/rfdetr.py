@@ -108,8 +108,9 @@ class RFDETRDetector(Model):
             compile: on CUDA, predict with a compiled copy of the network in fp16.
                 The first ``predict`` makes it, which takes seconds. ``False``
                 predicts in float32 without compiling, as every other device
-                does: for short clips, and for cards that compute NaN in half
-                precision (GTX 16xx) or have no memory left for the copy.
+                does: for short clips, where compiling fails, and for cards that
+                compute NaN in half precision (GTX 16xx) or have no memory left
+                for the copy.
             device: ``"cpu"``, ``"cuda"`` or ``"mps"``; ``None`` picks CUDA if available.
         """
         if size is not None and size not in SIZES:

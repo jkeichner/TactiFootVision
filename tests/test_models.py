@@ -1034,7 +1034,7 @@ def test_rfdetr_boxes_do_not_depend_on_compiling_or_device(
         tv.load_model("rfdetr", rfdetr_football_weights, **options)(image)
         for options in ({}, {"compile": False}, {"device": "cpu"})
     )
-    assert not np.array_equal(compiled.confidence, eager.confidence)  # fp16 is on
+    assert not np.array_equal(compiled.confidence, eager.confidence)  # two networks
     _check_same_boxes(eager, cpu, pixels=0.5)
     _check_same_boxes(compiled, cpu, pixels=0.5)
     # Computed in fp16, coordinates past half the frame are multiples of 1 / 2048.
