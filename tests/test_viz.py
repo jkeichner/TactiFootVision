@@ -1508,14 +1508,31 @@ def test_plot_training_ultralytics_and_rfdetr(tmp_path: Path) -> None:
         "box loss", "cls loss", "box metrics",
     }  # fmt: skip
     rfdetr = pd.DataFrame({
-        "epoch": epochs - 1, "train_loss": 5 / epochs, "test_loss": 6 / epochs,
-        "train_loss_ce": 1 / epochs, "train_loss_ce_0": 1.0, "train_class_error": 3.0,
-        "test_coco_eval_bbox": [[e / 10, e / 8, e / 12] + [0.0] * 9 for e in epochs],
+        "epoch": epochs, "train/loss": 5 / epochs, "val/loss": 6 / epochs,
+        "train/loss_ce": 1 / epochs, "train/loss_ce_aux": 1.0, "train/class_error": 3.0,
+        "val/mAP_50_95": epochs / 10, "val/ema_mAP_50_95": epochs / 9,
     })  # fmt: skip
     fig = viz.plot_training(rfdetr)
     titles = {a.get_title(loc="left") for a in fig.axes if a.get_visible()}
-    assert titles == {"total loss", "ce loss", "box metrics"}
+    assert titles == {"total loss", "ce loss", "validation metrics"}
+    (metrics,) = (
+        a for a in fig.axes if a.get_title(loc="left") == "validation metrics"
+    )
+    assert metrics.get_legend_handles_labels()[1] == ["mAP50-95"]  # not the EMA's too
     assert isinstance(viz.plot_training(pd.DataFrame({"epoch": [1]})), Figure)
+
+
+def test_plot_training_joins_the_validated_epochs() -> None:
+    validated = [np.nan, 0.3, np.nan, 0.5, np.nan, 0.4]  # RF-DETR, eval_interval=2
+    history = pd.DataFrame(
+        {"epoch": range(1, 7), "train/loss": 1.0, "val/loss": validated}
+    ).assign(**{"val/mAP_50_95": validated})
+    losses, metrics = viz.plot_training(history).axes
+    assert [list(line.get_xdata()) for line in losses.lines] == [
+        [1, 2, 3, 4, 5, 6],
+        [2, 4, 6],
+    ]
+    assert list(metrics.lines[0].get_xdata()) == [2, 4, 6]
 
 
 def test_plot_training_skips_loss_terms_and_draws_transparent(tmp_path: Path) -> None:

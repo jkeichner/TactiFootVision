@@ -117,6 +117,20 @@ def test_missing_detections_score_zero(tmp_path):
     assert metrics.map50_95 == 0.0 and metrics.map50 == 0.0
 
 
+def test_false_positives_count_on_images_without_objects(tmp_path):
+    nothing = Annotations(np.zeros((0, 4)), [])
+    dataset = _detection_dataset(tmp_path, [*LABELS, nothing])
+    ghost = _detections([[0, 0, 9, 9]], ["ball"], [0.95])  # above the true ball
+    model = FakeModel(Task.DETECT, {**PERFECT, 2: ghost}, CLASSES)
+    # As in COCO: the ball's precision is 1/2 at every recall, the others' is 1.
+    assert evaluate_detector(model, dataset).map50 == pytest.approx(2.5 / 3)
+
+    (tmp_path / "empty").mkdir()
+    dataset = _detection_dataset(tmp_path / "empty", [nothing])
+    model = FakeModel(Task.DETECT, {0: ghost}, CLASSES)
+    assert evaluate_detector(model, dataset).map50_95 == 0.0
+
+
 def test_classes_are_matched_by_name_not_id(tmp_path):
     dataset = _detection_dataset(tmp_path, LABELS)
     # Different class order, plus a class the dataset does not know.

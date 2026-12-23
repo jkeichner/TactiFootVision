@@ -199,14 +199,15 @@ def _run_folder_tables(
 
 def _nearest(frame: FrameResult, max_distance: float) -> int | None:
     """The tracker id of the frame's carrier candidate, ``None`` for a loose ball."""
-    detections = frame.detections[_eligible(frame)]
+    detections = frame.detections
     feet = detections.get_anchors_coordinates(PERSON_ANCHOR)
     # ``ball`` holds at most one detection: the pipeline's best candidate or
     # track_ball's choice.
     ball = frame.ball.get_anchors_coordinates(BALL_ANCHOR)[0]
     heights = np.maximum(detections.xyxy[:, 3] - detections.xyxy[:, 1], 1.0)
     distances = np.hypot(*(feet - ball).T) / heights
-    close = np.flatnonzero(distances < max_distance)  # NaN boxes are never close
+    # NaN boxes are never close
+    close = np.flatnonzero(_eligible(frame) & (distances < max_distance))
     if not len(close):
         return None
     return int(detections.tracker_id[close[np.argmin(distances[close])]])

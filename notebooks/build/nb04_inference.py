@@ -45,8 +45,8 @@ by the package, on which a short pitch-line model trains. Both are
 demonstrations of the interface, not models for real matches. **On Colab**,
 pick a GPU first (Runtime, Change runtime type, T4 GPU); the notebook then
 takes about ten minutes. The RF-DETR and SAM2 cells run only where those
-optional parts are installed: Colab skips RF-DETR, and SAM2 has an install
-cell that is off by default (see Trackers).
+optional parts are installed: RF-DETR with an extra (see Single-image
+predictions), SAM2 with an install cell that is off by default (see Trackers).
 
 The demo data needs your own free Hugging Face token, as a Colab secret
 named `HF_TOKEN` (or the environment variable of that name, or a saved
@@ -119,11 +119,10 @@ A closer look at the middle of the players, and the same window through
 RF-DETR with the COCO weights its library publishes. Those know people as
 `person`, COCO's class, where the detector trained on the demo says `player`:
 the class names are the model's own. The RF-DETR cells run only where the
-`rfdetr` extra is installed: the extra pins numpy and transformers below the
-versions Colab ships, so on Colab they print one line and skip, and a local
-environment with the extra (`pip install "tactifoot-vision[rfdetr]"`, or
-`uv sync --extra rfdetr` in a checkout) runs them. The saved outputs of this
-notebook come from such a run.
+`rfdetr` extra is installed; without it they print one line and skip. Install
+it with `pip install "tactifoot-vision[rfdetr]"` (`uv sync --extra rfdetr` in
+a checkout) and restart the kernel. The saved outputs of this notebook come
+from a run with the extra.
 """)
     nb.code(RFDETR_GUARD)
     nb.code("""
@@ -134,9 +133,9 @@ top = int(np.clip(centre_y - 160, 0, video.height - 320))
 window = np.s_[top : top + 320, left : left + 640]
 views, titles = [annotated[window]], ["trained YOLO11s, run on the whole frame"]
 if has_rfdetr:
-    # RF-DETR suggests optimize_for_inference() on its first prediction and torch warns
-    # about a meshgrid argument inside RF-DETR; both are benign here.
-    logging.getLogger("rfdetr.detr").addFilter(lambda record: "not optimized for inference" not in record.getMessage())
+    # RF-DETR logs every checkpoint it opens and suggests a faster model on its first
+    # prediction, and torch warns about a meshgrid argument inside it; all benign here.
+    logging.getLogger("rf-detr").setLevel(logging.ERROR)
     warnings.filterwarnings("ignore", message="torch.meshgrid")
     rfdetr = tv.load_model(ModelType.RFDETR, size="base", conf=0.5)  # weights=None: the COCO weights
     found = rfdetr(frame[window])

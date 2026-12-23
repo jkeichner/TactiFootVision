@@ -234,7 +234,7 @@ def test_a_notebook_tells_where_the_token_steps_are(build, name):
         assert f"]({overview.colab_url})" in title or "00_overview.ipynb)" in title
 
 
-def test_the_colab_links_open_each_notebook_at_one_release():
+def test_the_colab_links_open_each_notebook_at_one_release(build):
     # `master` may use API newer than the package the first cell installs, so
     # the badge opens the notebook as it was at a release (never an rc).
     import common
@@ -456,7 +456,7 @@ RFDETR_NOTEBOOKS = ["03_training_and_evaluation", "04_inference"]
 
 @pytest.mark.parametrize("name", RFDETR_NOTEBOOKS)
 def test_the_rfdetr_cells_run_only_where_the_extra_imports(build, name):
-    # Colab's runtime has no rfdetr extra: every cell that uses RF-DETR sits
+    # On Colab the first cell installs no extra: every cell that uses RF-DETR sits
     # under the guard's flag, so the notebook still runs top to bottom there.
     import common
 

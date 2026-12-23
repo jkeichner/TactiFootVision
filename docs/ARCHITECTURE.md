@@ -405,12 +405,16 @@ examples/             one script per functional area
   without a manifest, is refused. Loader workers start with `spawn` (a
   forked worker can deadlock in OpenCV once the parent used its threads).
   `TrainResult.metrics` holds `loss` and `valid_loss`.
-* `rfdetr`: RF-DETR (`size` option: nano/small/medium/base/large); training
-  exports with `to_coco`; class names come from the checkpoint.
+* `rfdetr`: RF-DETR (`size` option: nano/small/medium/base/large, and
+  `large-legacy`, which was `large` before rfdetr 1.4); training exports with
+  `to_coco`; class names come from the checkpoint. Checkpoints of rfdetr 1.3
+  load and give the same boxes (95% within 0.05 px), now clipped to the image.
+  Training keeps rfdetr 1.3's defaults where later releases changed them
+  (`grad_accum_steps=4`, the best epoch of the regular and the EMA weights).
 * `Model.train` picks the run folder (`output_dir/name`, then `name2`, ... unless
   `exist_ok=True`) and hands it to the backend, which exports the dataset into it.
   An `exist_ok=True` re-run deletes the previous run's `results.csv` /
-  `log.txt` first, so history and metrics describe that run only.
+  `metrics.csv` first, so history and metrics describe that run only.
 * `TrainConfig.progress` (default on) replaces Ultralytics' console log, sized
   for a terminal and unreadable in a notebook cell, with one `tqdm.auto` bar
   over every batch of the run: epoch, training loss, and the validation mAP50
@@ -440,6 +444,10 @@ examples/             one script per functional area
   per-class table `per_class`, via `supervision.metrics`). Same numbers for
   every backend, so YOLO and RF-DETR compare fairly (scores on a clip-grouped
   split and their limits: `docs/research/football-yolo-clean-split.md`).
+  With supervision 0.34, required since December 2026, the mAP is COCO's.
+  Version 0.25 gave the same detections 0.002 to 0.013 mAP50-95 less in our
+  measurements, but did not count false positives on images without objects.
+  Compare only scores from the same version.
   A `lines` model has no dataset metric (`evaluate` says so): `evaluate_lines(model, clips,
   smooth=True, estimator=None, independent_frames=False)` runs it and a
   `HomographyEstimator` over labelled clips (then `smooth_homographies` when
@@ -561,10 +569,15 @@ examples/             one script per functional area
 
 ### Inference (`tv.tracking`, `tv.teams`, `tv.pipeline`)
 
-* `ByteTrackTracker` (supervision ByteTrack), `SAM2Tracker` (segment-anything-2-real-time
-  camera predictor with detector-driven re-seeding of new objects). Detections
-  overlapping a tracked box never become new tracks; a track whose mask is
-  empty on a re-seed frame loses its id.
+* `ByteTrackTracker` (ByteTrack as supervision had it until 0.31, run by the
+  `trackers` package's `BoTSORTTracker` without camera motion compensation).
+  Against supervision's on the same detections of SoccerNet's 49 test clips:
+  HOTA 59.4 (58.8), IDF1 66.3 (66.1), ID switches 3438 (3454). With all people
+  scored as one class it switches more, 2888 (2720), 3.4 ± 1.4 a clip.
+* `SAM2Tracker` (segment-anything-2-real-time camera predictor with
+  detector-driven re-seeding of new objects). Detections overlapping a tracked
+  box never become new tracks; a track whose mask is empty on a re-seed frame
+  loses its id.
   On CUDA, SAM2 runs under bf16 autocast where the GPU has bf16 natively and under
   fp16 autocast elsewhere (SAM2 itself always stores its mask memory in bf16).
   Set it up with the `sam2` extra, a clone of

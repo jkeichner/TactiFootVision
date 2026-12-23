@@ -17,9 +17,8 @@ import tactifoot_vision as tv
 
 
 # First lines of every notebook, which also runs outside a checkout: on a fresh Colab
-# runtime the package is missing and comes from PyPI (the core, no extras: the
-# rfdetr extra would downgrade Colab's numpy and transformers); in a checkout
-# it is installed already and nothing happens.
+# runtime the package is missing and comes from PyPI (the core, no extras); in a
+# checkout it is installed already and nothing happens.
 INSTALL = """
 import importlib.util
 
@@ -95,7 +94,7 @@ training = tv.train(ModelType.YOLO, dataset, weights="{DETECTOR_WEIGHTS}", epoch
 """
 
 # The RF-DETR guard: its cells run only where the `rfdetr` extra imports,
-# which Colab's runtime does not have. Defines `has_rfdetr`.
+# which the first cell leaves out on Colab. Defines `has_rfdetr`.
 RFDETR_GUARD = """
 import warnings
 
@@ -106,7 +105,7 @@ try:
     has_rfdetr = True
 except ImportError as error:
     has_rfdetr = False
-    print(f"Skipping the RF-DETR cells: {error} in a local environment (on Colab it would downgrade numpy and transformers)")
+    print(f"Skipping the RF-DETR cells: {error}, then restart the kernel")
 """
 
 # SAM2 is not on PyPI: the SAM2 tracker imports it from a clone of the
