@@ -455,6 +455,35 @@ def test_rfdetr_never_returns_the_checkpoint_of_an_earlier_run(fake_rfdetr, tmp_
         fake_rfdetr.train(dataset, **options)
 
 
+def test_rfdetr_predicts_with_a_compiled_copy_on_cuda_until_it_trains(
+    fake_rfdetr, tmp_path
+):
+    image = np.zeros((48, 64, 3), np.uint8)
+    network, copies = fake_rfdetr._rf, []
+
+    class Predicts:
+        predict = _ThresholdingRFDETR().predict
+
+    def inference():
+        copies.append(Predicts())
+        return copies[-1]
+
+    network.predict, network.inference = Predicts.predict, inference
+    fake_rfdetr._class_names = list(FOOTBALL_CLASSES)
+    fake_rfdetr._label_to_index = np.arange(len(FOOTBALL_CLASSES))
+    fake_rfdetr(image)
+    assert copies == []  # on the CPU the network itself predicts
+    fake_rfdetr.device = "cuda"
+    fake_rfdetr(image)
+    fake_rfdetr(image)
+    assert len(copies) == 1  # made once, by the first call
+    fake_rfdetr.device = "cpu"  # where the fake trains
+    fake_rfdetr.train(_tiny_dataset(tmp_path), output_dir=tmp_path / "runs")
+    fake_rfdetr.device = "cuda"
+    fake_rfdetr(image)
+    assert len(copies) == 2  # the first one had the weights from before training
+
+
 class _RecordingBar:
     """Stands in for tqdm: what the training bar was told."""
 
@@ -974,6 +1003,69 @@ def test_rfdetr_finetuned_checkpoint_names_its_classes(
     predicted = pd.Series(detections.data["class_name"]).value_counts().idxmax()
     truth = pd.Series(annotations.class_ids).map(dict(enumerate(FOOTBALL_CLASSES)))
     assert predicted == truth.value_counts().idxmax() == "player"
+
+
+def _check_same_boxes(found: sv.Detections, expected: sv.Detections, pixels: float):
+    """The confident boxes of one are boxes of the other, corners within ``pixels``."""
+    for some, others in ((found, expected), (expected, found)):
+        some = some[some.confidence > 0.55]  # `others` go down to 0.5
+        assert len(some) > 5
+        gaps = np.abs(some.xyxy[:, None] - others.xyxy[None]).max(axis=2)
+        nearest = gaps.argmin(axis=1)
+        assert gaps.min(axis=1).max() < pixels
+        assert (some.class_id == others.class_id[nearest]).all()
+
+
+@pytest.mark.model
+def test_rfdetr_boxes_do_not_depend_on_precision_or_device(
+    football, rfdetr_football_weights
+):
+    image = football.read("valid", 0)[0]
+    image = cv2.resize(image, (1920, 1080))
+    fp16, fp32, cpu = (
+        tv.load_model("rfdetr", rfdetr_football_weights, **options)(image)
+        for options in ({}, {"fp16": False}, {"device": "cpu"})
+    )
+    assert not np.array_equal(fp16.confidence, fp32.confidence)  # fp16 is on
+    _check_same_boxes(fp32, cpu, pixels=0.5)
+    _check_same_boxes(fp16, cpu, pixels=0.5)
+    # Computed in fp16, coordinates past half the frame are multiples of 1 / 2048.
+    steps = fp16.xyxy[fp16.xyxy[:, 0] > 1000][:, [0, 2]].mean(axis=1) / 1920 * 2048
+    assert np.abs(steps - steps.round()).max() > 0.1
+
+
+@pytest.mark.model
+def test_rfdetr_predicts_trains_and_predicts_on_one_object(
+    football, rfdetr_football_weights, tmp_path, monkeypatch
+):
+    monkeypatch.chdir(tmp_path)
+    image = football.read("valid", 0)[0]
+    model = tv.load_model("rfdetr", rfdetr_football_weights)
+    before = model(image)
+    result = model.train(
+        football.subset({"train": 8, "valid": 4}),
+        epochs=1,
+        batch_size=2,
+        imgsz=448,  # not the size of the checkpoint
+        workers=2,
+        output_dir=tmp_path / "runs",
+        grad_accum_steps=1,
+        tensorboard=False,
+    )
+    after = model(image)
+    assert not np.array_equal(before.confidence, after.confidence)
+    _check_same_boxes(after, result.load(conf=0.5)(image), pixels=0.1)
+    model.train(  # and once more, after predicting with the trained weights
+        football.subset({"train": 4, "valid": 2}),
+        epochs=1,
+        batch_size=2,
+        imgsz=448,
+        workers=2,
+        output_dir=tmp_path / "runs",
+        grad_accum_steps=1,
+        tensorboard=False,
+    )
+    assert len(model(image)) > 5
 
 
 @pytest.mark.model
