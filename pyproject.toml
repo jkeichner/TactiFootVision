@@ -94,6 +94,7 @@ build-backend = "hatchling.build"
 
 [tool.hatch.version]
 source = "vcs"
+fallback-version = "0.0.0"  # no .git (git archive, job queue, Colab); a release must match its tag
 
 [tool.hatch.build.targets.sdist]
 only-include = ["src/tactifoot_vision", "README.md", "LICENSE", "pyproject.toml"]
