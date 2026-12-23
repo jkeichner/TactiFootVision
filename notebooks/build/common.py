@@ -150,7 +150,6 @@ if INSTALL_SAM2:
 # `sam2_tracker`; needs `TrackerType`.
 SAM2_GUARD = """
 import importlib.util
-import warnings
 
 import torch
 
@@ -162,9 +161,6 @@ else:
     sam2_missing = None
 has_sam2 = sam2_missing is None
 if has_sam2:
-    # The clone's optional compiled extension is not built: SAM2 warns and
-    # uses its Python fallback, which is fine here.
-    warnings.filterwarnings("ignore", message="Falling back to the Python connected-components")
     sam2_tracker = tv.tracking.create_tracker(TrackerType.SAM2, checkpoint=SAM2_CHECKPOINT, config=SAM2_CONFIG)
     print("SAM2 tracker ready:", type(sam2_tracker).__name__)
 else:

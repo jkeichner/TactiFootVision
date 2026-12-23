@@ -5,6 +5,10 @@ import logging
 import sys
 from pathlib import Path
 from types import ModuleType
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    import torch
 
 _LOG_FORMAT = "%(asctime)s | %(levelname)-7s | %(name)s - %(message)s"
 
@@ -54,6 +58,19 @@ def resolve_device(device: str | None = None) -> str:
     import torch
 
     return "cuda" if torch.cuda.is_available() else "cpu"
+
+
+def autocast_dtype(device: str) -> "torch.dtype | None":
+    """The mixed-precision dtype to run ``device`` in: ``None`` without CUDA (float32), bfloat16 on a
+    CUDA GPU with native bf16 (compute capability 8 or more), else float16 (a T4 emulates bf16, ~3.4x slower)."""
+    if not device.startswith("cuda"):
+        return None
+    import torch
+
+    major, _ = torch.cuda.get_device_capability(device)
+    if major >= 8 and torch.cuda.is_bf16_supported(including_emulation=False):
+        return torch.bfloat16
+    return torch.float16
 
 
 def ensure_dir(path: str | Path) -> Path:

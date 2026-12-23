@@ -9,10 +9,14 @@ ones (at most once every ``reseed_interval`` frames).
 The SAM2 code is not pip-installable; it is imported from a local checkout of
 https://github.com/Gy920/segment-anything-2-real-time (``external/`` in this
 repo), which needs ``hydra-core`` and ``iopath`` installed.
+
+The checkout's compiled extension (``sam2/_C.so``) is not needed and not built:
+it only fills mask holes of a few pixels, and its absence is not warned about.
 """
 
 import logging
 import sys
+import warnings
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -23,12 +27,20 @@ import supervision as sv
 
 from tactifoot_vision.enums import DetectionKey, TrackerType
 from tactifoot_vision.tracking.base import TRACKERS, Tracker
-from tactifoot_vision.utils import require_extra, resolve_device
+from tactifoot_vision.utils import autocast_dtype, require_extra, resolve_device
 
 logger = logging.getLogger(__name__)
 
 # Moving average weight of a new detection box in a pending candidate's box.
 _CANDIDATE_MOMENTUM = 0.4
+# How SAM2's warnings start when its compiled extension is missing or built for
+# another torch (the last one is from checkouts patched with a Python fallback).
+_NO_EXTENSION = (
+    r"cannot import name '_C' from 'sam2'"
+    r"|.*_C\.so: undefined symbol"
+    r"|libcudart\.so\S*: cannot open shared object file"
+    r"|Falling back to the Python connected-components"
+)
 
 
 @dataclass
@@ -184,7 +196,7 @@ class SAM2Tracker(Tracker):
         import torch
 
         if self.device.startswith("cuda"):
-            return torch.autocast("cuda", dtype=torch.bfloat16)
+            return torch.autocast("cuda", dtype=autocast_dtype(self.device))
         return contextlib.nullcontext()
 
     # ------------------------------------------------------------- re-seeding
@@ -289,6 +301,7 @@ def _build_predictor(
             f"Cannot import SAM2 from {repo} ({exc}): the SAM2 tracker needs the "
             "segment-anything-2-real-time checkout there."
         ) from exc
+    warnings.filterwarnings("ignore", message=_NO_EXTENSION, category=UserWarning)
     logger.info("Loading SAM2 %s from %s on %s", config_name, checkpoint, device)
     return build_sam2_camera_predictor(
         config_file=config_name, ckpt_path=str(checkpoint), device=device

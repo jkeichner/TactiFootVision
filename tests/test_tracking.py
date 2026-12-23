@@ -1,3 +1,7 @@
+import os
+import sys
+import types
+import warnings
 from pathlib import Path
 
 import numpy as np
@@ -13,7 +17,12 @@ from tactifoot_vision.tracking import (
 from tactifoot_vision.tracking import sam2 as sam2_module
 
 ROOT = Path(__file__).resolve().parents[1]
-SAM2_REPO = ROOT / "external" / "segment-anything-2-real-time"
+# The model tests take another SAM2 checkout from TACTIFOOT_SAM2_REPO.
+SAM2_REPO = Path(
+    os.environ.get(
+        "TACTIFOOT_SAM2_REPO", ROOT / "external" / "segment-anything-2-real-time"
+    )
+)
 FRAME = np.zeros((240, 320, 3), dtype=np.uint8)
 
 
@@ -282,6 +291,49 @@ def test_sam2_reseed_skips_ready_candidates_that_are_tracked_again(fake_sam2):
     assert predictor.loads == 1 and not tracker._candidates
 
 
+@pytest.mark.filterwarnings("ignore:CUDA is not available or torch_xla")
+@pytest.mark.parametrize(
+    ("capability", "expected"), [((7, 5), "float16"), ((8, 9), "bfloat16")]
+)
+def test_sam2_precision_follows_the_gpu(monkeypatch, capability, expected):
+    import torch
+
+    monkeypatch.setattr(torch.cuda, "get_device_capability", lambda d: capability)
+    monkeypatch.setattr(torch.cuda, "is_bf16_supported", lambda **_: True)
+    monkeypatch.setattr(sam2_module, "_build_predictor", lambda *args: None)
+    tracker = SAM2Tracker("sam.pt", "sam.yaml", device="cuda:0")
+    assert tracker._autocast().fast_dtype is getattr(torch, expected)
+
+
+def test_sam2_warns_of_failures_but_not_of_its_missing_extension(tmp_path, monkeypatch):
+    pytest.importorskip("hydra")
+    pytest.importorskip("iopath")
+    (tmp_path / "sam2").mkdir()
+    (tmp_path / "sam2" / "build_sam.py").touch()
+    (tmp_path / "sam2" / "tiny.yaml").touch()
+    build_sam = types.ModuleType("sam2.build_sam")
+    build_sam.build_sam2_camera_predictor = lambda **_: None
+    monkeypatch.setitem(sys.modules, "sam2", types.ModuleType("sam2"))
+    monkeypatch.setitem(sys.modules, "sam2.build_sam", build_sam)
+    monkeypatch.setattr(sys, "path", [*sys.path])
+    skipping = "\n\nSkipping the post-processing step due to the error above."
+    failure = "CUDA error: out of memory" + skipping
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        sam2_module._build_predictor(
+            tmp_path / "sam2" / "build_sam.py", "tiny.yaml", tmp_path, "cpu"
+        )
+        for message in (
+            "cannot import name '_C' from 'sam2' (/x/sam2/__init__.py)" + skipping,
+            "/x/sam2/_C.so: undefined symbol: _ZN3c10" + skipping,
+            "libcudart.so.12: cannot open shared object file: No such file" + skipping,
+            "Falling back to the Python connected-components implementation because",
+            failure,
+        ):
+            warnings.warn(message, UserWarning, stacklevel=1)
+    assert [str(w.message) for w in caught] == [failure]
+
+
 def test_sam2_config_resolution(tmp_path):
     repo = tmp_path / "sam2-checkout"
     (repo / "sam2" / "configs" / "sam2.1").mkdir(parents=True)
@@ -321,17 +373,19 @@ def test_sam2_real_checkpoint_tracks_boxes():
     frame = reader.read(0)
     # two players from frame 0 (1080p)
     boxes = [[356, 564, 382, 618], [925, 446, 949, 494]]
-    tracked = tracker.update(_detections(boxes, ["player", "player"]), frame)
-    assert set(tracked.tracker_id) <= {1, 2}
-    for _, frame in reader.frames(start=1, end=6):
+    with warnings.catch_warnings(record=True) as caught:
         tracked = tracker.update(_detections(boxes, ["player", "player"]), frame)
+        assert set(tracked.tracker_id) <= {1, 2}
+        for _, frame in reader.frames(start=1, end=6):
+            tracked = tracker.update(_detections(boxes, ["player", "player"]), frame)
+    # neither the missing extension nor a failed post-processing step
+    repo = SAM2_REPO.resolve()
+    assert not [w for w in caught if Path(w.filename).is_relative_to(repo)]
     assert len(tracked) >= 1
     assert tracked.mask is not None and tracked.mask.any(axis=(1, 2)).all()
 
 
 def test_sam2_without_its_checkout_says_which_extra_to_install(tmp_path, monkeypatch):
-    import sys
-
     from tactifoot_vision.tracking import sam2 as sam2_module
 
     monkeypatch.setitem(sys.modules, "hydra", None)
