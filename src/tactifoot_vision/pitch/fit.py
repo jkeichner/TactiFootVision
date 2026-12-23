@@ -535,6 +535,16 @@ def usable(matrix: np.ndarray | None) -> bool:
     return s[0] > 0 and s[-1] / s[0] > 1e-6
 
 
+def inlier_share(ev: Evidence, config: FitConfig, matrix: np.ndarray) -> float:
+    """Share of the evidence points within ``config.inlier_px`` of their markings under ``matrix`` (frame -> pitch)."""
+    if ev.empty():
+        return 0.0
+    prob = _Problem(ev, config)
+    return float(
+        np.mean(prob.distances(to_normalised(matrix, prob.t_img)) < config.inlier_px)
+    )
+
+
 def subset(ev: Evidence, keep: np.ndarray) -> Evidence:
     return Evidence(ev.size, ev.pt_class[keep], ev.pt_xy[keep], ev.pt_weight[keep])
 
