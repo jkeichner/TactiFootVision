@@ -460,3 +460,36 @@ def test_a_returned_matrix_does_not_change_with_later_frames():
     ) in runs.values():  # the same past gives the same outputs, whatever the future
         for x, y in zip(first, copies, strict=True):
             np.testing.assert_array_equal(x, y)
+
+
+def test_the_linear_solve_builds_no_matrix_of_points_by_points(monkeypatch):
+    """That unused matrix put every core's BLAS threads on a 9-column problem."""
+    svd, factors = np.linalg.svd, []
+
+    def recorded(a, *args, **kwargs):
+        out = svd(a, *args, **kwargs)
+        if a.shape[-1] == 9:
+            factors.append((out[0].shape, out[2].shape))
+        return out
+
+    monkeypatch.setattr(np.linalg, "svd", recorded)
+    points = line_points(TRUTH, SIZE)
+    assert HomographyEstimator().update(points, SIZE) is not None
+    assert factors
+    for u, vt in factors:
+        assert u[0] > 9 and u[1] == 9 and vt == (9, 9)
+
+
+def test_the_minimal_eight_points_still_give_the_linear_start():
+    names = [
+        PitchMarking.SIDE_LINE_LEFT,
+        PitchMarking.SIDE_LINE_TOP,
+        PitchMarking.BIG_RECT_LEFT_MAIN,
+        PitchMarking.BIG_RECT_LEFT_TOP,
+    ]
+    points = line_points(TRUTH, SIZE, names=names, per_class=2)
+    evidence = fit.select_points(points, SIZE)
+    assert len(evidence.pt_class) == 8
+    start = fit.line_start(evidence, fit._Problem(evidence, FitConfig()))
+    assert start is not None
+    assert _error_m(fit.to_pixels(start, fit.image_norm(SIZE))) < 1e-3
