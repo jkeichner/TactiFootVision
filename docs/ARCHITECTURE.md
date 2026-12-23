@@ -379,9 +379,9 @@ examples/             one script per functional area
   or `"square"` (padded to a centred grey square, as Ultralytics letterboxes
   training images, and resized to the checkpoint's training size unless
   `imgsz` is given). Outputs are in image pixels either way.
-  On CUDA it predicts in fp16 (`fp16=False` keeps float32): 8.8 instead of
-  13.9 ms per frame for YOLO11l at 1280 on an RTX 4070 Ti SUPER, with mAP and
-  recall within noise on SoccerNet GSR valid. The boxes are decoded in
+  On CUDA it predicts in fp16 (`fp16=False` keeps float32): about 9
+  instead of 14 ms per frame for YOLO11l at 1280 on an RTX 4070 Ti SUPER, with
+  mAP and recall within noise on SoccerNet GSR valid. The boxes are decoded in
   float32, because Ultralytics' fp16 decoding moves them in steps of up to
   1.5 px of a 1080p frame.
 * `lines` (`PitchLineModel`, ADR 0005): a ResNet encoder and an FPN decoder
