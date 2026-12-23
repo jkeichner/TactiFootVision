@@ -15,7 +15,7 @@ tactifoot_vision.models`` stays free of torch.
   to sub-cell precision by a parabola across the ridge.
 * :func:`fit`: the training loop (focal loss on Gaussian line heatmaps,
   AdamW, cosine schedule with warm-up, mixed precision chosen by
-  :func:`autocast_dtype`, one checkpoint per epoch, resumable).
+  :func:`~tactifoot_vision.utils.autocast_dtype`, one checkpoint per epoch, resumable).
 """
 
 import json
@@ -39,6 +39,7 @@ from tactifoot_vision.pitch.markings import (
     MARKINGS,
     NUM_MARKINGS,
 )
+from tactifoot_vision.utils import autocast_dtype
 
 MEAN = (0.485, 0.456, 0.406)
 STD = (0.229, 0.224, 0.225)
@@ -195,17 +196,6 @@ def to_input(frames: list[np.ndarray], spec: NetSpec, device: str) -> torch.Tens
             t = F.interpolate(t, size=(ih, iw), mode="area")
         out[i, :, :ih, :iw] = t[0]
     return out
-
-
-def autocast_dtype(device: str) -> torch.dtype | None:
-    """The mixed-precision dtype of training on ``device``: ``None`` on the CPU (float32), bfloat16 on a
-    CUDA GPU with native bf16 (compute capability 8 or more), else float16 (a T4 emulates bf16, ~3.4x slower)."""
-    if device == "cpu":
-        return None
-    major, _ = torch.cuda.get_device_capability(device)
-    if major >= 8 and torch.cuda.is_bf16_supported(including_emulation=False):
-        return torch.bfloat16
-    return torch.float16
 
 
 def _grad_scaler(dtype: torch.dtype | None) -> "torch.amp.GradScaler":
