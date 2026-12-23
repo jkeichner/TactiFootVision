@@ -428,7 +428,6 @@ def plot_training(
         rows = math.ceil(len(panels) / cols)
         fig = _new_figure(4.4 * cols, 3.1 * rows + 0.5)
         axes = list(fig.subplots(rows, cols, squeeze=False).flat)
-        marker = "o" if len(history) < 3 else None
         for ax, (title, series) in zip(axes, panels, strict=False):
             ax.yaxis.grid(True)
             ax.set_axisbelow(True)
@@ -445,9 +444,9 @@ def plot_training(
                     (Split.VALID, _SERIES[1]),
                 ):
                     if split in series:
-                        ax.plot(epochs, series[split], color=color, marker=marker)
+                        _plot_series(ax, epochs, series[split], color=color)
             else:
-                _plot_metric_panel(ax, epochs, series, marker)
+                _plot_metric_panel(ax, epochs, series)
         for ax in axes[len(panels) :]:
             ax.set_visible(False)
         if losses:
@@ -489,8 +488,17 @@ def _transparent_theme(on: bool) -> AbstractContextManager:
     })  # fmt: skip
 
 
+def _plot_series(
+    ax: "Axes", epochs: np.ndarray, values: pd.Series, **style: object
+) -> None:
+    """A line through the epochs with a value: RF-DETR can validate every few epochs only."""
+    known = values.notna().to_numpy()
+    marker = "o" if known.sum() < 3 else None
+    ax.plot(epochs[known], values[known], marker=marker, **style)
+
+
 def _plot_metric_panel(
-    ax: "Axes", epochs: np.ndarray, series: dict[str, pd.Series], marker: str | None
+    ax: "Axes", epochs: np.ndarray, series: dict[str, pd.Series]
 ) -> None:
     import matplotlib as mpl
 
@@ -498,7 +506,7 @@ def _plot_metric_panel(
     labels = sorted(series, key=lambda m: order.index(m) if m in order else len(order))
     for label in labels:
         color = _METRIC_COLORS.get(label, _MUTED)
-        ax.plot(epochs, series[label], color=color, label=label, marker=marker)
+        _plot_series(ax, epochs, series[label], color=color, label=label)
     headline = labels[0]
     values = series[headline].to_numpy(dtype=float)
     if np.isfinite(values).any():

@@ -1520,6 +1520,19 @@ def test_plot_training_ultralytics_and_rfdetr(tmp_path: Path) -> None:
     assert isinstance(viz.plot_training(pd.DataFrame({"epoch": [1]})), Figure)
 
 
+def test_plot_training_joins_the_validated_epochs() -> None:
+    validated = [np.nan, 0.3, np.nan, 0.5, np.nan, 0.4]  # RF-DETR, eval_interval=2
+    history = pd.DataFrame(
+        {"epoch": range(1, 7), "train/loss": 1.0, "val/loss": validated}
+    ).assign(**{"val/mAP_50_95": validated})
+    losses, metrics = viz.plot_training(history).axes
+    assert [list(line.get_xdata()) for line in losses.lines] == [
+        [1, 2, 3, 4, 5, 6],
+        [2, 4, 6],
+    ]
+    assert list(metrics.lines[0].get_xdata()) == [2, 4, 6]
+
+
 def test_plot_training_skips_loss_terms_and_draws_transparent(tmp_path: Path) -> None:
     from matplotlib.colors import to_rgba
 
