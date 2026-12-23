@@ -685,9 +685,10 @@ examples/             one script per functional area
   frames have one more than 5 m off, against 5.0% for the earlier defaults.
   Among the placed balls that is 8.0% against 7.7%, but on game 5 5.2%
   against 1.6% (+3.6 pp [+1.6, +5.5]), so expect less precision on a new
-  match. A fifth of the frames get a filled-in ball, 17% of those more than
-  5 m off (`interpolated` marks them). The size limit helps on games 2 and 3
-  and changes nothing on game 5. The intervals cover clips of three games
+  match. With the size limit too, the earlier defaults are wrong in 1.4% of
+  all frames and right in 61.1%. A fifth of the frames get a filled-in ball,
+  17% of those more than 5 m off (`interpolated` marks them). The size limit
+  helps on games 2 and 3 and changes nothing on game 5. The intervals cover clips of three games
   only. The defaults expect weak ball candidates from the detector
   (`class_conf={"ball": 0.05}`); one that stops at 0.3 gives 81.4%, with 4.0%
   of all frames wrong.
