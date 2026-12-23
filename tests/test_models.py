@@ -1,5 +1,6 @@
 """Model backends: registry, class-name mapping, output conversion and (with -m model) real weights."""
 
+import copy
 import inspect
 import logging
 import os
@@ -841,6 +842,30 @@ def test_yolo_predicts_in_fp16_on_cuda_only(monkeypatch, device, options, quanti
     model.device = device
     model(np.zeros((48, 64, 3), np.uint8))
     assert predictor.calls[-1].get("quantize") == quantize
+
+
+def test_boxes_of_an_fp16_network_keep_fractions_of_a_pixel():
+    """Decoded in fp16, a coordinate past 1024 is a whole number of pixels."""
+    import torch
+    from ultralytics.nn.modules import Detect
+
+    from tactifoot_vision.models.ultralytics import _decode_boxes_in_float32
+
+    torch.manual_seed(0)
+    head = Detect(nc=2, ch=(8,)).eval()
+    head.stride = torch.tensor([8.0])
+    features = torch.randn(1, 8, 2, 160)  # 160 cells of 8 px: 1280 px wide
+
+    def centres(network):
+        with torch.inference_mode():
+            return network([features.to(next(network.parameters()).dtype)])[0][0, 0]
+
+    # A head keeps the anchors of its first call: a fresh one per precision.
+    half, fixed = copy.deepcopy(head).half(), copy.deepcopy(head).half()
+    _decode_boxes_in_float32(fixed)
+    exact = centres(head)
+    assert (centres(half)[exact > 1024] % 1 == 0).all()
+    np.testing.assert_allclose(centres(fixed).numpy(), exact.numpy(), atol=0.1)
 
 
 @pytest.mark.parametrize("recorded", [None, [640, 384]])

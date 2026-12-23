@@ -93,6 +93,7 @@ class _UltralyticsModel(Model):
                 f"{weights} is a {model.task!r} checkpoint but {type(self).__name__} "
                 f"needs a {self.task.value!r} one"
             )
+        _decode_boxes_in_float32(model.model)
         self._yolo = model
 
     @property
@@ -416,6 +417,27 @@ class YOLODetector(_UltralyticsModel):
             self.class_names, dtype=str
         )[detections.class_id.astype(int)]
         return self._apply_class_conf(detections)
+
+
+def _decode_boxes_in_float32(network: Any) -> None:
+    """Make a network that predicts in fp16 compute its boxes in float32.
+
+    Ultralytics decodes them in the network's precision, and fp16 has whole
+    pixels only from 1024 up: at an input width of 1280 a box near the right
+    edge moves in steps of 1.5 px of a 1080p frame. The distances the head
+    predicts are small numbers, so from them on float32 costs nothing.
+    """
+    from torch import nn
+    from ultralytics.nn.modules import Detect
+
+    if isinstance(network, nn.Module):  # an exported model is only a path
+        for module in network.modules():
+            if isinstance(module, Detect):
+                module.dfl.register_forward_hook(_to_float32)
+
+
+def _to_float32(_module: Any, _inputs: Any, output: Any) -> Any:
+    return output.float()
 
 
 def _trained_size(yolo: Any) -> int:
