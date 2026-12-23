@@ -50,7 +50,7 @@ teams:                      # tv.teams.TeamClassifier(**teams); null: no teams
 #   ball_max_side: 45                  # px at 1080p; larger ball candidates are dropped
 # postprocess:                         # tv.pipeline.POSTPROCESSES, applied in order
 #   - {type: smooth_homographies}      # first: homographies smoothed over the whole video
-#   - {type: join_tracks, max_gap: 1.6}  # join tracks into player tracks
+#   - {type: join_tracks, max_gap: 3.0}  # join tracks into player tracks
 #   - {type: track_ball}               # choose the ball among the candidates (set detector
 #                                      # class_conf); static_window: 20 with spare balls around
 #   - {type: assign_roles}             # goalkeepers, referees, people off the pitch
