@@ -706,7 +706,7 @@ examples/             one script per functional area
   `1 / rate_hz` s), so a strided run is filtered in physical time. Run it before `track_ball`,
   `join_tracks` and `assign_roles`, which read pitch positions; it logs a
   warning when one of them already ran. `homography_fit` still describes
-  the pass's fit.
+  the pass's fit, with `predicted` cleared.
 * `join_tracks(result, max_gap, max_speed, slack, same_team)`
   (`pipeline/tracks.py`, registered as `join_tracks`) joins tracks into
   player tracks: it links each track end to a later track start at most
@@ -750,7 +750,7 @@ examples/             one script per functional area
   The other tracks of those kits become `referee` with `NO_TEAM`. Detector
   `goalkeeper` and `referee` tracks keep their class and team; a role class
   missing from `class_names` keeps the player's `class_id` (logged).
-* `HomographyEstimator(pitch, *, min_prob=0.3, per_class=24, max_age_s=2.0, backoff_max_s=1.28, fit=None, temporal_filter=FilterConfig())`, `reset(frame_rate=None)`
+* `HomographyEstimator(pitch, *, min_prob=0.3, per_class=24, max_age_s=2.0, backoff_max_s=1.28, fit=None, temporal_filter=FilterConfig(), guard_rejected_fits=False)`, `reset(frame_rate=None)`
   (ADR 0005) is causal: `update(points, frame_size)` fits one frame on its
   `LinePoints` and the estimator's state. The points of at least `min_prob`,
   at most `per_class` per marking spread along it, weigh their probability
@@ -784,7 +784,12 @@ examples/             one script per functional area
   a gap of 12 steps reset the filter (every frame since the run of rejects
   began goes to the new segment). A frame without a fit gets the
   prediction for up to 12 steps and never beyond `max_age_s`. A rejected
-  fit is returned as it is until a reset confirms another view. `reset(frame_rate)` (the
+  fit is returned as it is until a reset confirms another view; with
+  `guard_rejected_fits=True` (needs the filter) the prediction is returned
+  instead (`fit.predicted`, labelled by the annotator) when it puts strictly
+  more of the frame's line points within `inlier_px` of their markings than
+  the fit does. The option changes the causal track only, not
+  `smooth_homographies`; ADR 0005 says why it is off. `reset(frame_rate)` (the
   pipeline passes `fps / stride`) sets the step, so strided or 50 fps runs
   are filtered in physical time; 25 fps without stride is one step per
   frame. The causal filter keeps no history (`keep_history=False`), so the
@@ -883,12 +888,16 @@ writes their tables).
     they arrive by time `T` with a logistic probability of spread
     `intercept_sigma` (0.45 s) around that time to intercept, and take a
     free cell at `control_rate` (4.3 per s). The control is team 0's share
-    once 99 % of the cell is taken, integrated in 0.04 s steps from shortly
-    before the cell's first arrival (at most 20 s, with one warning a call,
-    for a very low `control_rate`). Options are finite. Everyone shares the
-    parameters (goalkeepers too); a cell is contested as if the ball were
-    already there. The defaults are Spearman's, not tuned here. About 0.1 s
-    a frame on 1 m cells with 22 players.
+    of the taken cell. The share still free has a closed form, so each team's
+    share is one Gauss-Legendre sum over time, from shortly before the cell's
+    first arrival until the cell is taken (at most 20 s, with one warning a
+    call if over 1 % is still free, for a very low `control_rate`). The nodes
+    follow from `intercept_sigma` and `control_rate`; the grid is worked in
+    blocks of cells that leave out the players too far away to matter.
+    Options are finite. Everyone shares the parameters (goalkeepers too); a
+    cell is contested as if the ball were already there. The defaults are
+    Spearman's, not tuned here. About 12 ms a frame on 1 m
+    cells with 22 players on an i5-4590T.
 * `shot_geometry(shooter, direction, *, opponents, teammates,
   goalkeeper=None, pitch=None, radius=3.0)` → a dict of one shot's features
   from pitch positions in `pitch` units, `direction` as `attack_direction`
