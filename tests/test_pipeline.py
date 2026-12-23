@@ -499,6 +499,29 @@ def test_real_video_pipeline(tmp_path, detector_weights, line_weights):
     assert result.save(tmp_path / "result.pkl").is_file()
 
 
+@pytest.mark.model
+def test_rfdetr_compiles_beside_the_line_network(rfdetr_football_weights, line_weights):
+    """The detector's first predict compiles on its stage's thread while the line
+    network runs on another: both give what they give alone."""
+    video = ROOT / "data" / "videos" / "broadcast_60s.mp4"
+    if not video.is_file():
+        pytest.skip("real video not available")
+    detector = tv.load_model("rfdetr", rfdetr_football_weights)
+    lines = tv.load_model("lines", line_weights)
+    result = Pipeline(detector, line_model=lines, tracker=None, ball_max_side=None).run(
+        video, end=30, progress=False
+    )
+    assert len(result) == 30
+    capture = cv2.VideoCapture(str(video))
+    for frame in result.frames:
+        image = capture.read()[1]
+        alone = detector(image)
+        ball = alone.data["class_name"] == "ball"
+        assert len(frame.detections) > 10
+        np.testing.assert_array_equal(frame.detections.xyxy, alone.xyxy[~ball])
+        np.testing.assert_array_equal(frame.line_points.xy, lines(image).xy)
+
+
 def test_team_samples_keep_a_bounded_uniform_sample_per_track():
     from tactifoot_vision.pipeline.pipeline import _TeamSamples
 

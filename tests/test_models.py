@@ -455,33 +455,39 @@ def test_rfdetr_never_returns_the_checkpoint_of_an_earlier_run(fake_rfdetr, tmp_
         fake_rfdetr.train(dataset, **options)
 
 
+@pytest.mark.filterwarnings("ignore:.*CUDA is not available:UserWarning")
 def test_rfdetr_predicts_with_a_compiled_copy_on_cuda_until_it_trains(
     fake_rfdetr, tmp_path
 ):
     image = np.zeros((48, 64, 3), np.uint8)
-    network, copies = fake_rfdetr._rf, []
-
-    class Predicts:
-        predict = _ThresholdingRFDETR().predict
+    network, eager, copies = fake_rfdetr._rf, _ThresholdingRFDETR(), []
+    network.predict = eager.predict
 
     def inference():
-        copies.append(Predicts())
+        copies.append(_ThresholdingRFDETR())
         return copies[-1]
 
-    network.predict, network.inference = Predicts.predict, inference
+    def calls():
+        return [len(eager.thresholds), *(len(copy.thresholds) for copy in copies)]
+
+    network.inference = inference
     fake_rfdetr._class_names = list(FOOTBALL_CLASSES)
     fake_rfdetr._label_to_index = np.arange(len(FOOTBALL_CLASSES))
     fake_rfdetr(image)
-    assert copies == []  # on the CPU the network itself predicts
-    fake_rfdetr.device = "cuda"
+    assert calls() == [1]  # on the CPU the network itself predicts
+    for device in ("cuda", "cuda:0", "0"):
+        fake_rfdetr.device = device
+        fake_rfdetr(image)
+    assert calls() == [1, 3]  # one copy, made by the first call
+    fake_rfdetr.compile = False
     fake_rfdetr(image)
-    fake_rfdetr(image)
-    assert len(copies) == 1  # made once, by the first call
+    assert calls() == [2, 3]
+    fake_rfdetr.compile = True
     fake_rfdetr.device = "cpu"  # where the fake trains
     fake_rfdetr.train(_tiny_dataset(tmp_path), output_dir=tmp_path / "runs")
     fake_rfdetr.device = "cuda"
     fake_rfdetr(image)
-    assert len(copies) == 2  # the first one had the weights from before training
+    assert calls() == [2, 3, 1]  # the first copy had the weights from before
 
 
 class _RecordingBar:
@@ -1017,20 +1023,24 @@ def _check_same_boxes(found: sv.Detections, expected: sv.Detections, pixels: flo
 
 
 @pytest.mark.model
-def test_rfdetr_boxes_do_not_depend_on_precision_or_device(
+def test_rfdetr_boxes_do_not_depend_on_compiling_or_device(
     football, rfdetr_football_weights
 ):
+    if not tv.utils.resolve_device().startswith("cuda"):
+        pytest.skip("compiles only on CUDA")
     image = football.read("valid", 0)[0]
     image = cv2.resize(image, (1920, 1080))
-    fp16, fp32, cpu = (
+    compiled, eager, cpu = (
         tv.load_model("rfdetr", rfdetr_football_weights, **options)(image)
-        for options in ({}, {"fp16": False}, {"device": "cpu"})
+        for options in ({}, {"compile": False}, {"device": "cpu"})
     )
-    assert not np.array_equal(fp16.confidence, fp32.confidence)  # fp16 is on
-    _check_same_boxes(fp32, cpu, pixels=0.5)
-    _check_same_boxes(fp16, cpu, pixels=0.5)
+    assert not np.array_equal(compiled.confidence, eager.confidence)  # fp16 is on
+    _check_same_boxes(eager, cpu, pixels=0.5)
+    _check_same_boxes(compiled, cpu, pixels=0.5)
     # Computed in fp16, coordinates past half the frame are multiples of 1 / 2048.
-    steps = fp16.xyxy[fp16.xyxy[:, 0] > 1000][:, [0, 2]].mean(axis=1) / 1920 * 2048
+    steps = (
+        compiled.xyxy[compiled.xyxy[:, 0] > 1000][:, [0, 2]].mean(axis=1) / 1920 * 2048
+    )
     assert np.abs(steps - steps.round()).max() > 0.1
 
 

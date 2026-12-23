@@ -418,12 +418,13 @@ examples/             one script per functional area
   Training keeps rfdetr 1.3's defaults where later releases changed them
   (`grad_accum_steps=4`, the best epoch of the regular and the EMA weights).
   On CUDA it predicts with a compiled copy of the network (`RFDETR.inference`,
-  a CUDA graph) in fp16 with float32 boxes (`fp16=False` keeps float32
-  throughout): 3.6 instead of 10 ms per frame for the base size on an RTX 4070
-  Ti SUPER, with mAP within noise and 99% of the box corners within 0.2 px on
-  1080p frames. The first `predict` compiles, about 3 s there and 14 s on a
-  T4, so a clip under about 400 frames takes longer than without it (100
-  frames: 4.1 instead of 2.2 s). Training discards the copy and the next
+  a CUDA graph) in fp16 with float32 boxes: 3.6 instead of 10 ms per frame for
+  the base size on an RTX 4070 Ti SUPER, with mAP within noise. Of the boxes
+  that both find (IoU over 0.9), 99% move by less than 0.2 px on 1080p frames.
+  The first `predict` compiles, about 3 s there and 14 s on a T4, so a clip
+  under about 400 frames takes longer than without it (100 frames: 4.1
+  instead of 2.2 s); the copy takes about 240 MiB more GPU memory.
+  `compile=False` turns it off. Training discards the copy and the next
   `predict` compiles the new weights. The CPU runs the network as it is.
 * `Model.train` picks the run folder (`output_dir/name`, then `name2`, ... unless
   `exist_ok=True`) and hands it to the backend, which exports the dataset into it.
@@ -1131,7 +1132,7 @@ Each section maps onto exactly one package call:
 Backend options sit flat next to `type`:
 
 ```yaml
-detector: {type: rfdetr, weights: ../models/rfdetr_football.pth, conf: 0.5, class_conf: {ball: 0.05}}
+detector: {type: rfdetr, weights: ../models/rfdetr_football.pth, conf: 0.5, class_conf: {ball: 0.05}, size: base}
 tracker: {type: bytetrack, lost_track_buffer: 30}
 render: {annotator: {style: video_game}, radar: null}
 postprocess: [{type: join_tracks, max_gap: 2.0}, {type: track_ball}]
