@@ -126,9 +126,10 @@ def track_ball(
     left as they are. The tables export the flag as ``interpolated``. The
     defaults were tuned on SoccerNet GSR with ball candidates down to
     confidence 0.05, so the detector should keep them
-    (``class_conf={"ball": 0.05}``). Run this after any post-process that changes the homographies (such as one
-    calling :func:`~tactifoot_vision.pipeline.reproject`): those re-project
-    the chosen ball, they do not choose it again.
+    (``class_conf={"ball": 0.05}``). Run this after any post-process that
+    changes the homographies (such as one calling
+    :func:`~tactifoot_vision.pipeline.reproject`): those re-project the
+    chosen ball, they do not choose it again.
 
     Args:
         result: the result to track the ball in (its frames need ``ball_candidates``).

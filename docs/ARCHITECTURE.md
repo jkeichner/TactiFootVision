@@ -681,9 +681,14 @@ examples/             one script per functional area
   5 m in 86.0% of the frames, against 60.4% for the earlier defaults without
   the size limit (+25.6 pp [+20.7, +30.4]) and 65.5% for the most confident
   candidate from 0.15 (+20.5 pp [+14.6, +26.3]). On game 5, outside the
-  tuning: 92.5%, 75.7% and 83.8%. More frames get a ball, so more get a wrong
-  one: 7.5% of all frames against 5.0% for the earlier defaults (game 5: 5.1%
-  against 1.3%). They expect weak ball candidates from the detector
+  tuning: 92.5%, 75.7% and 83.8%. The cost is more wrong balls: 7.5% of all
+  frames have one more than 5 m off, against 5.0% for the earlier defaults.
+  Among the placed balls that is 8.0% against 7.7%, but on game 5 5.2%
+  against 1.6% (+3.6 pp [+1.6, +5.5]), so expect less precision on a new
+  match. A fifth of the frames get a filled-in ball, 17% of those more than
+  5 m off (`interpolated` marks them). The size limit helps on games 2 and 3
+  and changes nothing on game 5. The intervals cover clips of three games
+  only. The defaults expect weak ball candidates from the detector
   (`class_conf={"ball": 0.05}`); one that stops at 0.3 gives 81.4%, with 4.0%
   of all frames wrong.
 * `smooth_homographies(result, accel_m=None, meas_m=None, gate_chi2=None, reset_after=None, max_gap=None, rate_hz=None)`

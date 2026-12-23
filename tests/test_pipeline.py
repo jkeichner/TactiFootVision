@@ -810,12 +810,12 @@ def test_saved_files_hold_plain_strings_whatever_the_enum_members(video, tmp_pat
 
 
 class _BigBall(ColorDetector):
-    """Adds a 12 px "ball", 54 px at 1080p, more confident than the real 6 px one (27 px)."""
+    """Adds a 6 x 12 px "ball", 54 px long at 1080p, more confident than the real 6 px one (27 px)."""
 
     def predict(self, image):
         detections = super().predict(image)
         big = sv.Detections(
-            xyxy=np.float32([[20, 200, 32, 212]]),
+            xyxy=np.float32([[20, 200, 26, 212]]),
             confidence=np.float32([0.99]),
             class_id=np.array([0]),
             data={"class_name": np.array(["ball"])},
@@ -830,7 +830,7 @@ def test_ball_candidates_larger_than_ball_max_side_at_1080p_are_dropped(video):
     for t, frame in enumerate(result):
         assert len(frame.ball_candidates) == 1
         assert frame.ball.xyxy[0, 0] == pytest.approx(150 + 2 * t, abs=2)
-    # at 240 px high a 12 px box is 54 px at 1080p: a 60 px limit keeps it
+    # at 240 px high a 12 px side is 54 px at 1080p: a 60 px limit keeps it
     for limit in (60.0, None):
         kept = Pipeline(_BigBall(device="cpu"), tracker=None, ball_max_side=limit)
         frame = kept.run(video, end=1, progress=False)[0]

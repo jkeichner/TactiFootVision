@@ -333,6 +333,23 @@ def test_track_ball_keeps_a_ball_at_rest_before_a_set_piece_by_default():
     assert len(rested[140].ball) == 1
 
 
+def test_track_ball_by_default_starts_on_a_weak_ball_and_fills_a_long_gap():
+    # The live ball never scores above 0.2, drops to 0.06 and is then missing
+    # for 1.6 s: what the detector gives for a small, blurred ball.
+    pitch = SoccerPitch()
+    frames = []
+    for t in range(80):
+        confidence = 0.06 if 10 <= t < 20 else 0.2
+        ball = (_box(_pixels(pitch, _ball_metres(t))), confidence)
+        frames.append(_frame(t, [] if 20 <= t < 60 else [ball]))
+
+    tracked = track_ball(_result(pitch, frames))
+
+    for t, frame in enumerate(tracked):
+        assert _interpolated(frame) == [20 <= t < 60], t
+        np.testing.assert_allclose(frame.ball_xy[0], _ball_metres(t), atol=1e-3)
+
+
 def test_track_ball_is_a_registered_post_process_that_leaves_its_input_alone():
     result = _scene(SoccerPitch(), frames=50)
     snapshot = copy.deepcopy(result)
