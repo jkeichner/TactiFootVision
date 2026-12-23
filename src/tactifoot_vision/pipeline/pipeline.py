@@ -30,7 +30,7 @@ from tactifoot_vision.pitch.fit import LinePoints
 from tactifoot_vision.pitch.homography import HomographyEstimator, HomographyFit
 from tactifoot_vision.pitch.pitch import SoccerPitch
 from tactifoot_vision.pitch.undistortion import FisheyeUndistortion
-from tactifoot_vision.teams.classifier import TeamClassifier
+from tactifoot_vision.teams.classifier import MIN_UMAP_SAMPLES, TeamClassifier
 from tactifoot_vision.teams.crops import extract_crops
 from tactifoot_vision.tracking.base import Tracker, create_tracker
 
@@ -228,6 +228,14 @@ class Pipeline:
         The range is checked before any model runs: a negative ``start``, an
         empty range (``end <= start``) or a ``start`` past the last frame is a
         ``ValueError``.
+
+        The detector, the line model, the tracker, the homography estimator
+        and the team embedder each run on a thread of their own, on different
+        frames at once; each still gets the frames one at a time and in order,
+        so the result is that of a serial pass. At most ``FRAMES_IN_FLIGHT``
+        frames are held. An error in any of them, or Ctrl-C, ends the run
+        when the calls under way return (in a process's first run with UMAP
+        that can take the 7 s it compiles) and leaves no thread.
         """
         reader = video if isinstance(video, VideoReader) else VideoReader(video)
         check_frame_range(start, end, stride)
@@ -256,13 +264,19 @@ class Pipeline:
                 unit="frame",
             ) as bar,
         ):
+            to_warm_up = self.team_classifier
 
             def finish_oldest() -> None:
+                nonlocal to_warm_up
                 # raises what any stage of the frame raised
                 result, frame_keys = in_flight.popleft().result()
                 frames.append(result)
                 keys.append(frame_keys)
                 bar.update()
+                # Not before: a run with fewer crops uses no UMAP.
+                if to_warm_up is not None and samples.added >= MIN_UMAP_SAMPLES:
+                    stages.submit("teams", to_warm_up.warm_up)
+                    to_warm_up = None
 
             for position, (index, frame) in enumerate(
                 reader.frames(start=start, end=end, stride=stride)
@@ -527,6 +541,7 @@ class _TeamSamples:
     by_key: dict[int, list[np.ndarray]] = field(default_factory=dict)
     offered: Counter[int] = field(default_factory=Counter)
     seen: set[int] = field(default_factory=set)
+    added: int = 0  # embeddings taken in so far, replaced ones included
     next_untracked: int = -1  # untracked detections get unique negative keys
     _pending: dict[int, int] = field(default_factory=dict)  # key -> slot to fill
     _rng: np.random.Generator = field(default_factory=lambda: np.random.default_rng(0))
@@ -549,6 +564,7 @@ class _TeamSamples:
         rows = self.by_key.setdefault(key, [])
         slot = self._pending.pop(key, len(rows))
         value = np.asarray(embedding, dtype=np.float16)
+        self.added += 1
         if slot < len(rows):
             rows[slot] = value
         else:

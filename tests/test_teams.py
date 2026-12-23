@@ -88,6 +88,8 @@ def test_classifier_splits_two_kits_with_deterministic_numbering():
 def test_classifier_with_umap():
     crops = _crops(RED, 25, 0) + _crops(BLUE, 25, 1)
     classifier = TeamClassifier(MeanColorEmbedder(), umap_neighbors=10)
+    classifier.warm_up()
+    assert not classifier.is_fitted
     labels = classifier.fit_predict(crops)
     assert len(set(labels[:25])) == 1 and len(set(labels[25:])) == 1
     assert labels[0] != labels[-1]

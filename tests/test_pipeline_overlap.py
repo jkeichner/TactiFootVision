@@ -252,6 +252,27 @@ def test_ctrl_c_stops_the_run_and_leaves_no_thread(video):
     assert max(t for _, t in log) < FRAMES - 1
 
 
+@pytest.mark.parametrize(("end", "warmed_up"), [(12, 1), (4, 0)])
+def test_umap_is_compiled_during_the_pass_once_there_are_crops_for_it(
+    video, monkeypatch, end, warmed_up
+):
+    # 4 players in every second frame: 24 crops after 12 frames, 8 after 4
+    monkeypatch.setattr(module, "MIN_UMAP_SAMPLES", 10)
+    calls, fit = [], TeamClassifier.fit_embeddings
+
+    def spy_fit(self, embeddings):
+        calls.append("fit")
+        return fit(self, embeddings)
+
+    def spy_warm_up(self):
+        calls.append(threading.current_thread().name)
+
+    monkeypatch.setattr(TeamClassifier, "fit_embeddings", spy_fit)
+    monkeypatch.setattr(TeamClassifier, "warm_up", spy_warm_up)
+    _pipeline([]).run(video, end=end, progress=False)
+    assert calls == ["pipeline-teams_0"] * warmed_up + ["fit"]
+
+
 def test_a_slow_stage_does_not_pile_up_frames(video, monkeypatch):
     reader = tv.data.VideoReader(video)
     alive: weakref.WeakSet = weakref.WeakSet()
