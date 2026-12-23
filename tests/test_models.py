@@ -826,6 +826,23 @@ def test_the_letterbox_gives_ultralytics_the_frame_unchanged(monkeypatch):
     np.testing.assert_allclose(detections.xyxy, [[4, 8, 12, 16]])
 
 
+@pytest.mark.parametrize(
+    ("device", "options", "quantize"),
+    [
+        ("cuda", {}, 16),
+        ("cuda:1", {}, 16),
+        ("cuda", {"fp16": False}, None),
+        ("cpu", {}, None),
+    ],
+)
+def test_yolo_predicts_in_fp16_on_cuda_only(monkeypatch, device, options, quantize):
+    predictor = _FakeResizePredictor()
+    model = _detector_with(monkeypatch, predictor, **options)
+    model.device = device
+    model(np.zeros((48, 64, 3), np.uint8))
+    assert predictor.calls[-1].get("quantize") == quantize
+
+
 @pytest.mark.parametrize("recorded", [None, [640, 384]])
 def test_square_needs_a_square_training_size(monkeypatch, recorded):
     predictor = _FakeResizePredictor()
