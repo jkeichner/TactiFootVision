@@ -456,8 +456,9 @@ def plot_training(
                 Line2D([], [], color=_SERIES[0]),
                 Line2D([], [], color=_SERIES[1]),
             ]
+            # Below the panels: a one-panel figure is too narrow for title and legend.
             fig.legend(
-                handles, ["train", "validation"], loc="outside upper right", ncols=2
+                handles, ["train", "validation"], loc="outside lower center", ncols=2
             )
         title = " · ".join(
             filter(
