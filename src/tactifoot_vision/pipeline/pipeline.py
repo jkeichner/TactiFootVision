@@ -5,11 +5,10 @@ import logging
 import threading
 from collections import Counter, defaultdict, deque
 from collections.abc import Callable, Sequence
-from concurrent.futures import Future, ThreadPoolExecutor
+from concurrent.futures import CancelledError, Future, ThreadPoolExecutor
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Self
-from weakref import WeakSet
 
 import numpy as np
 import supervision as sv
@@ -519,22 +518,26 @@ class _Stages:
     A stage gets the frames in the order they were submitted, one at a time,
     while the other stages work on other frames. Leaving the ``with`` block
     (an exception, Ctrl-C) drops the waiting work and returns once the threads
-    have ended.
+    have ended. Every step of that can be repeated, as Ctrl-C may interrupt it.
     """
 
     def __init__(self) -> None:
         self._pools: dict[str, ThreadPoolExecutor] = {}
         self._threads: list[threading.Thread] = []
-        self._futures: WeakSet[Future[Any]] = WeakSet()
+        self._stopped = False
 
     def submit[T](self, stage: str, work: Callable[..., T], *args: Any) -> Future[T]:
         if stage not in self._pools:
             self._pools[stage] = ThreadPoolExecutor(
                 1, f"pipeline-{stage}", initializer=self._sign_in
             )
-        future = self._pools[stage].submit(work, *args)
-        self._futures.add(future)
-        return future
+
+        def call() -> T:
+            if self._stopped:
+                raise CancelledError  # to a stage that waits for this result
+            return work(*args)
+
+        return self._pools[stage].submit(call)
 
     def _sign_in(self) -> None:
         # A pool notes a thread only after starting it, and Ctrl-C can come in
@@ -554,10 +557,10 @@ class _Stages:
             raise
 
     def _end(self) -> None:
-        # Cancel everything before waiting: a stage may wait for another's future.
-        # The pools' own cancel_futures can lose one when Ctrl-C comes meanwhile.
-        for future in list(self._futures):
-            future.cancel()
+        self._stopped = True
+        # Wake every thread before waiting for one: a second Ctrl-C ends the wait.
+        for pool in self._pools.values():
+            pool.shutdown(wait=False)
         for pool in self._pools.values():
             pool.shutdown()
         for thread in self._threads:

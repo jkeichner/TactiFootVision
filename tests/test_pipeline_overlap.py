@@ -1,10 +1,10 @@
 """Pipeline.run's stages on their own threads: same result as one frame at a time, errors, Ctrl-C, memory."""
 
 import signal
+import sys
 import threading
 import time
 import weakref
-from concurrent.futures import Future
 
 import cv2
 import numpy as np
@@ -281,38 +281,75 @@ def test_ctrl_c_while_the_stages_end_waits_for_them_too():
     assert _pipeline_threads() == []
 
 
-def test_ctrl_c_while_waiting_calls_are_cancelled_cannot_hang_the_exit(monkeypatch):
-    cancel, interrupted, rescued = Future.cancel, [], []
+def test_a_call_that_has_not_begun_when_the_run_stops_never_runs(monkeypatch):
+    ran, main = [], threading.main_thread()
 
-    def interrupted_once(future):
-        if not interrupted and threading.current_thread() is threading.main_thread():
-            interrupted.append(future)
-            raise KeyboardInterrupt
-        return cancel(future)
+    def slow_start(self) -> None:  # Ctrl-C comes before the new thread's first step
+        signal.pthread_kill(main.ident, signal.SIGINT)
+        time.sleep(0.1)
 
-    monkeypatch.setattr(Future, "cancel", interrupted_once)
-    running, never = threading.Event(), threading.Event()
+    monkeypatch.setattr(module._Stages, "_sign_in", slow_start)
+    with pytest.raises(KeyboardInterrupt), module._Stages() as stages:
+        stages.submit("slow", ran.append, "call")
+        time.sleep(1)
+    while _pipeline_threads():
+        time.sleep(0.01)
+    assert ran == []
+
+
+def _exit_interrupted_at(step: int) -> bool:
+    """End two busy stages with Ctrl-C at the ``step``-th point of the exit; False if it has fewer.
+
+    The points are those where Python handles a signal: where a function starts
+    and where a call has returned.
+    """
+    begun, release = threading.Barrier(3), threading.Event()
+    ran, hung = [], []
 
     def detect() -> None:
-        running.set()
-        never.wait(0.2)
+        begun.wait(5)
+        release.wait(0.01)
 
-    with pytest.raises(KeyboardInterrupt), module._Stages() as stages:
-        stages.submit("detect", detect)
-        waiting = stages.submit("detect", detect)
-        stages.submit("track", waiting.result)
+    def track() -> None:
+        begun.wait(5)
+        try:
+            waiting.result(timeout=2)
+        except TimeoutError:
+            hung.append(step)
 
-        def rescue() -> None:  # so that a hang is a failure and not a hung suite
-            rescued.append(waiting)
-            cancel(waiting)
+    points = 0
 
-        watchdog = threading.Timer(3, rescue)
-        watchdog.start()
-        assert running.wait(5)
-        raise StageError("the video")
-    watchdog.cancel()
-    assert interrupted and not rescued
-    assert _pipeline_threads() == []
+    def interrupt(frame, event, _):
+        nonlocal points
+        in_end = frame.f_code is module._Stages._end.__code__
+        if in_end and event == "return":
+            sys.setprofile(None)
+        elif points or in_end:
+            points += event in ("call", "c_return")
+            if points == step:
+                raise KeyboardInterrupt
+
+    try:
+        with module._Stages() as stages:
+            stages.submit("detect", detect)
+            waiting = stages.submit("detect", ran.append, "waiting call")
+            stages.submit("track", track)
+            begun.wait(5)
+            sys.setprofile(interrupt)
+            raise StageError("the video")
+    except (StageError, KeyboardInterrupt) as error:
+        interrupted = isinstance(error, KeyboardInterrupt)
+    finally:
+        sys.setprofile(None)
+    assert not hung and not ran and _pipeline_threads() == [], f"at point {step}"
+    return interrupted
+
+
+def test_ctrl_c_at_any_point_of_the_exit_neither_hangs_nor_leaves_a_thread():
+    steps = 1
+    while _exit_interrupted_at(steps):
+        steps += 1
+    assert steps > 10  # it went through the pools' own code too
 
 
 @pytest.mark.parametrize(
