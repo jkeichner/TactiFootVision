@@ -595,9 +595,9 @@ examples/             one script per functional area
   and all people as one class, HOTA +2.8 [2.2, 3.5] and IDF1 +4.4 [3.3, 5.7]
   with 7.4 fewer switches a clip, but per class 3.6 [0.9, 6.8] more in one of
   the three matches. After `join_tracks` HOTA +1.1 [0.4, 1.8] and IDF1 +1.2
-  [0.1, 2.3] are left, no clear change in switches (-0.1 [-2.4, 2.7]), and per
-  class 4.6 [1.5, 8.3] more in that match. Either way it runs at about 1,670
-  frames a second on a desktop CPU.
+  [0.1, 2.3] are left, no clear change in switches (-0.1 [-2.4, 2.7]), and in
+  that match 2.4 [0.8, 4.3] more, per class 4.6 [1.5, 8.3]. Either way it runs
+  at about 1,670 frames a second on a desktop CPU.
 * `SAM2Tracker` (segment-anything-2-real-time camera predictor with
   detector-driven re-seeding of new objects). Detections overlapping a tracked
   box never become new tracks; a track whose mask is empty on a re-seed frame
@@ -823,9 +823,13 @@ examples/             one script per functional area
 
   From 1.6 to 3 s: HOTA +1.0 [0.7, 1.4], IDF1 +2.1 [1.5, 2.7], switches
   -2.3 [-2.8, -1.8] (95%, paired by clip, clips drawn within each match),
-  better in each match; the same at confidence 0.25. 5 s scores higher, but is not the default: on the
-  valid clips, of the links between tracks of known players, those over 3 to
-  5 s are right in 48% (at `max_gap=3`: 82% up to 1.6 s, 60% from 1.6 to 3 s).
+  better in each match; at confidence 0.25 (IoU 0.5) +1.0 [0.6, 1.4], +2.0
+  [1.4, 2.6] and -2.2 [-2.7, -1.7]. 5 s scores higher, but is not the
+  default: on the valid clips only 48% of its links over 3 to 5 s join two
+  tracks of the same player. With 3 s, 82% do up to 1.6 s and 60% from 1.6 to
+  3 s, but 48% to 78% by match, so on some footage half of those links merge
+  two players. These shares leave out the links with a track that matches no
+  labelled player (about a fifth).
 * `assign_roles(result, n_kits=6, outlier_spread=3.0, min_box_share=0.5, off_pitch_margin=1.5)`
   (`pipeline/roles.py`, registered as `assign_roles`) finds the goalkeepers
   and referees the detector called players, track by track (player tracks

@@ -84,8 +84,9 @@ def join_tracks(
     Args:
         result: the result whose tracks to join.
         max_gap: longest time in seconds between a track's end and the next
-            one's start. At 5 s IDF1 is higher still, but half of the links
-            over 3 to 5 s join two different players (SoccerNet GSR).
+            one's start. At 5 s IDF1 is higher still, but about half of the
+            links over 3 to 5 s join two different players (SoccerNet GSR's
+            valid clips, links between tracks of labelled players).
         max_speed: metres per second a player may have run in the gap.
         slack: metres of position error allowed on top of the running distance.
         same_team: whether linked tracks need the same ``team_id`` (and,
