@@ -1,13 +1,19 @@
 """Frame <-> pitch homography from the painted pitch markings."""
 
 from collections.abc import Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any
 
 import cv2
 import numpy as np
 
-from tactifoot_vision.pitch.fit import FitConfig, LinePoints, select_points, solve
+from tactifoot_vision.pitch.fit import (
+    FitConfig,
+    LinePoints,
+    inlier_share,
+    select_points,
+    solve,
+)
 from tactifoot_vision.pitch.markings import standard_to_pitch
 from tactifoot_vision.pitch.pitch import SoccerPitch
 from tactifoot_vision.pitch.projection import project_points
@@ -76,6 +82,9 @@ class HomographyFit:
             ``None`` without either. The whole-video pass
             (:func:`~tactifoot_vision.pipeline.smooth_homographies`) reads
             these.
+        predicted: the estimator's ``guard_rejected_fits`` returned the
+            temporal filter's prediction instead of this frame's fit;
+            ``fresh`` and ``matrix`` still describe the fit.
     """
 
     fresh: bool
@@ -86,6 +95,7 @@ class HomographyFit:
     start: str
     reason: str
     matrix: np.ndarray | None = field(default=None, compare=False, repr=False)
+    predicted: bool = False
 
 
 class HomographyEstimator:
@@ -128,6 +138,14 @@ class HomographyEstimator:
     keeps the matrix before the filter. The whole-video pass on a saved result is the filter's RTS smoother,
     :func:`~tactifoot_vision.pipeline.smooth_homographies` (ADR 0002).
 
+    ``guard_rejected_fits`` (off by default; needs the filter): a fit the
+    filter rejects, before a reset, is replaced by the filter's prediction
+    (``fit.predicted``) when the prediction puts strictly more of the
+    frame's own line points within ``fit.inlier_px`` of their markings than
+    the fit does; a tie returns the fit. It takes wrong single fits off the
+    causal track and leaves ``smooth_homographies`` unchanged. It failed its
+    own acceptance rule and has no held-out numbers (ADR 0005).
+
     The returned matrices map frame pixels to ``pitch`` coordinates.
     """
 
@@ -141,6 +159,7 @@ class HomographyEstimator:
         backoff_max_s: float = 1.28,
         fit: FitConfig | Mapping[str, Any] | None = None,
         temporal_filter: FilterConfig | Mapping[str, Any] | None = _DEFAULT_FILTER,
+        guard_rejected_fits: bool = False,
     ) -> None:
         if not 0 <= min_prob <= 1:
             raise ValueError(f"min_prob must be in [0, 1], got {min_prob}")
@@ -165,6 +184,9 @@ class HomographyEstimator:
             if isinstance(temporal_filter, FilterConfig)
             else FilterConfig(**dict(temporal_filter))
         )
+        if guard_rejected_fits and self.temporal_filter is None:
+            raise ValueError("guard_rejected_fits needs a temporal_filter")
+        self.guard_rejected_fits = guard_rejected_fits
         self.reset()
 
     @property
@@ -244,6 +266,13 @@ class HomographyEstimator:
             if self._last is None:  # no fit to hold (none yet, or older than max_age_s)
                 kalman.drop()
             filtered = kalman.step(fit.matrix, self._dt)
+            if self.guard_rejected_fits and kalman.rejected:
+                prediction = kalman.matrix(kalman.x)
+                if inlier_share(evidence, self.fit_config, prediction) > inlier_share(
+                    evidence, self.fit_config, fit.matrix
+                ):
+                    filtered = prediction
+                    self.fit = replace(self.fit, predicted=True)
             if filtered is not None:  # without a state: the fit, or the held matrix
                 emitted = filtered
         self.matrix = self._in_pitch_units(emitted)
@@ -266,7 +295,8 @@ class HomographyEstimator:
             f"HomographyEstimator(pitch={self.pitch!r}, min_prob={self.min_prob}, "
             f"per_class={self.per_class}, max_age_s={self.max_age_s}, "
             f"backoff_max_s={self.backoff_max_s}, fit={self.fit_config!r}, "
-            f"temporal_filter={self.temporal_filter!r})"
+            f"temporal_filter={self.temporal_filter!r}, "
+            f"guard_rejected_fits={self.guard_rejected_fits})"
         )
 
 
