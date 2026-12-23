@@ -108,7 +108,7 @@ class HomographyEstimator:
     from the points themselves and from the previous matrix; without a
     previous matrix it also tries a bank of camera templates. A fit the
     evidence does not determine, or one that is mirrored or puts the points
-    beyond its horizon, is refused. The first fit on a machine compiles the
+    beyond its horizon, is refused. The first fit of an installation compiles the
     code (4 to 10 s; numba keeps the result on disk).
 
     When the fit started with the previous matrix is refused (a cut, say),

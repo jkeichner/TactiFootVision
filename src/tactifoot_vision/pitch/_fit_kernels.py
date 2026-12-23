@@ -8,10 +8,13 @@ numba keeps the compiled code on disk and notices changes to this file only,
 so whatever else the functions need, the markings included, is an argument.
 """
 
+import logging
 from typing import NamedTuple
 
 import numpy as np
 from numba import njit
+
+logger = logging.getLogger(__name__)
 
 
 class Points(NamedTuple):
@@ -28,12 +31,30 @@ class Points(NamedTuple):
 
 
 def _compiled(function):
-    """``function`` compiled without the GIL at its first call, and kept on disk where a folder can be written."""
+    """``function`` compiled without the GIL at its first call, and kept on disk where that works."""
     options = {"nogil": True, "error_model": "numpy"}
     try:
-        return njit(cache=True, **options)(function)
-    except RuntimeError:  # numba found no folder it can write to
+        compiled = njit(cache=True, **options)(function)
+        disk = compiled._cache
+        disk.load_overload = _or_none(disk.load_overload)
+        disk.save_overload = _or_none(disk.save_overload)
+        return compiled
+    # no folder numba can write to, or a numba that keeps its cache elsewhere
+    except (RuntimeError, AttributeError):
         return njit(**options)(function)
+
+
+def _or_none(method):
+    """``method`` of numba's cache, None where it fails: a full disk or a damaged file costs a compilation, not the fit."""
+
+    def attempt(*args):
+        try:
+            return method(*args)
+        except Exception as error:
+            logger.info("The compiled homography fit is not cached: %r", error)
+            return None
+
+    return attempt
 
 
 @_compiled
@@ -344,7 +365,7 @@ def _spread(m, jtj, sigma, x):
         if not np.isfinite(variance) or variance < 0:
             std[:] = np.inf
             break
-        std[p] = sigma * np.sqrt(variance)
+        std[p] = np.sqrt(sigma**2 * variance)
     return std
 
 

@@ -812,7 +812,7 @@ examples/             one script per functional area
   in pixels of the frame scaled to 960 wide; Hartley-normalised,
   `H = H0 (I + D)`, Levenberg-Marquardt on a soft-L1 loss (2 px) with the
   Jacobian in closed form. numba compiles this arithmetic
-  (`pitch/_fit_kernels.py`) at the first fit, 4 to 10 s once per machine
+  (`pitch/_fit_kernels.py`) at the first fit, 4 to 10 s once per installation
   (ADR 0005), and it runs without the GIL, so other threads work meanwhile. Starts: a linear solve with every point on its
   line, and its mirror images when it comes out mirrored; the previous
   matrix; and, only without one, the 3 best distinct cameras of a bank of

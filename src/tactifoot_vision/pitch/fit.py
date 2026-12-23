@@ -208,13 +208,21 @@ class _Problem:
         # here, because it imports numba, which whoever fits nothing should not wait for
         from tactifoot_vision.pitch import _fit_kernels as kernels
 
+        # compiled code does not check its indices
+        cls = np.array(ev.pt_class, np.int64)
+        if not len(cls) == len(ev.pt_xy) == len(ev.pt_weight):
+            raise ValueError(
+                "evidence needs a marking, a position and a weight per point"
+            )
+        if len(cls) and not 0 <= cls.min() <= cls.max() < NUM_MARKINGS:
+            raise ValueError(f"marking indices must be in [0, {NUM_MARKINGS})")
         self.kernels = kernels
         self.ev = ev
         self.config = config
         self.t_img, self.bottom, self.lower = _normalised_frame(ev.size)
         self.points = kernels.Points(
             _normalised(ev.pt_xy, self.t_img),
-            np.asarray(ev.pt_class, np.int64),
+            cls,
             np.sqrt(np.asarray(ev.pt_weight, float)),
             _LINES_N,
             _CONICS_N,
@@ -358,7 +366,7 @@ def solve(
         return Fit(None, reason="too little evidence")
     starts = _line_starts(prob, "lines")
     if previous is not None and prob.kernels.usable(
-        np.ascontiguousarray(previous, float)
+        np.array(previous, float, order="C").reshape(3, 3)
     ):
         starts.append(("previous", to_normalised(previous, prob.t_img)))
     best = _best_refined(prob, _to_refine(prob, starts))
@@ -435,7 +443,7 @@ def _best_refined(prob: _Problem, starts: list, points=None):
     if not starts:
         return None
     index, *fit = prob.kernels.best_refined(
-        np.array([hn for _, hn in starts]), points or prob.points,
+        np.array([hn for _, hn in starts]), prob.points if points is None else points,
         int(prob.config.max_evaluations), T_PITCH_INV, prob.t_img,
     )  # fmt: skip
     return None if index < 0 else (starts[index][0], *fit)

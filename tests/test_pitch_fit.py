@@ -1,5 +1,6 @@
 """The homography fit on synthetic cameras: exact recovery, noise, outliers, the weak cases, the mirror, the Jacobian."""
 
+import os
 import subprocess
 import sys
 import threading
@@ -286,10 +287,11 @@ def test_the_compiled_fit_lets_other_threads_run():
 
 
 def test_a_video_never_compiles_a_function_twice():
-    """A second array type (float32, say) would stop the video for seconds."""
+    """A second array type (float32 or write-protected, say) would stop the video for seconds."""
     ev = evidence(VIEWS["left box"], noise_px=1.0)
     ev.pt_xy[::9] += 100  # gated out
     ev.pt_weight = ev.pt_weight.astype(np.float32)
+    ev.pt_class.flags.writeable = False
     config = S.FitConfig(loss_scale_px=2, sigma_px=1, inlier_px=3)
     first = S.solve(ev, config)
     assert "gated" in first.start
@@ -298,9 +300,9 @@ def test_a_video_never_compiles_a_function_twice():
     S.inlier_share(ev, config, first.matrix)
     called = ("best_refined", "checked", "distances", "residuals", "loss",
               "usable", "orientation", "template_costs")  # fmt: skip
-    assert {n: len(getattr(kernels, n).signatures) for n in called} == dict.fromkeys(
-        called, 1
-    )
+    compiled = {n: len(getattr(kernels, n).signatures) for n in called}
+    # 0 when it was only called from another compiled function
+    assert max(compiled.values()) == 1, compiled
 
 
 def test_numba_is_imported_by_the_first_fit_only():
@@ -308,19 +310,47 @@ def test_numba_is_imported_by_the_first_fit_only():
     subprocess.run([sys.executable, "-c", code], check=True)
 
 
-def test_the_fit_compiles_without_a_folder_for_its_cache():
-    code = """
+@pytest.mark.parametrize(
+    "broken",
+    [
+        "_CacheLocator.ensure_cache_path",  # no folder can be written
+        "IndexDataCacheFile.save",  # it can, but the disk is full
+        "IndexDataCacheFile.load",  # a damaged or unreadable file
+    ],
+)
+def test_the_fit_compiles_where_its_cache_fails(broken, tmp_path):
+    owner, method = broken.split(".")
+    code = f"""
 import numpy as np
 from numba.core import caching
 
-def refuse(self):
-    raise PermissionError("nothing here can be written")
+def refuse(*args):
+    raise OSError("the cache fails")
 
-caching._CacheLocator.ensure_cache_path = refuse
+caching.{owner}.{method} = refuse
 from tactifoot_vision.pitch import _fit_kernels as kernels
 assert np.array_equal(kernels.updated(np.eye(3), np.zeros((8, 1))), np.eye(3))
 """
-    subprocess.run([sys.executable, "-c", code], check=True)
+    env = os.environ | {"NUMBA_CACHE_DIR": str(tmp_path)}
+    subprocess.run([sys.executable, "-c", code], check=True, env=env)
+
+
+def test_the_compiled_code_gets_no_index_outside_its_arrays():
+    """It does not check its indices, so this would read other memory."""
+    truth, config = VIEWS["centre"], S.FitConfig()
+    with pytest.raises(ValueError):
+        S.solve(evidence(truth), config, previous=np.eye(2))
+    unknown, short = evidence(truth), evidence(truth)
+    unknown.pt_class[0] = NUM_MARKINGS
+    short.pt_weight = short.pt_weight[1:]
+    for ev in (unknown, short):
+        with pytest.raises(ValueError):
+            S.inlier_share(ev, config, truth)
+
+
+def test_the_sign_of_the_noise_setting_does_not_open_the_uncertainty_guard():
+    ev = evidence(VIEWS["centre"], noise_px=1.0)
+    assert S.solve(ev, S.FitConfig(sigma_px=-100)).reason == "undetermined"
 
 
 def test_view_without_evidence_gives_none():
