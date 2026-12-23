@@ -589,12 +589,14 @@ examples/             one script per functional area
   Against supervision's on the same detections of SoccerNet's 49 test clips:
   HOTA 59.4 (58.8), IDF1 66.3 (66.1), ID switches 3438 (3454). With all people
   scored as one class it switches more, 2888 (2720), 3.4 ± 1.4 a clip.
-  A longer `lost_track_buffer` (45 to 120) gains nothing. A looser
-  `minimum_matching_threshold=0.9` is a trade-off, so not the default: on the
-  test clips HOTA +2.8 [2.2, 3.5] and IDF1 +4.4 [3.3, 5.7] with 7.5 fewer
-  switches a clip, but per class 3.6 more in one of the three matches; after
-  `join_tracks` HOTA +1.2 [0.5, 1.9] and IDF1 +1.3 [0.1, 2.5] are left, and
-  the switches are equal. Either way it runs at about 1,670
+  A longer `lost_track_buffer` gains nothing (45 to 120 on SoccerNet GSR's
+  valid clips, 60 on test). A looser `minimum_matching_threshold=0.9` is a
+  trade-off, so not the default: on the test clips, detector confidence 0.3
+  and all people as one class, HOTA +2.8 [2.2, 3.5] and IDF1 +4.4 [3.3, 5.7]
+  with 7.4 fewer switches a clip, but per class 3.6 [0.9, 6.8] more in one of
+  the three matches. After `join_tracks` HOTA +1.1 [0.4, 1.8] and IDF1 +1.2
+  [0.1, 2.3] are left, no clear change in switches (-0.1 [-2.4, 2.7]), and per
+  class 4.6 [1.5, 8.3] more in that match. Either way it runs at about 1,670
   frames a second on a desktop CPU.
 * `SAM2Tracker` (segment-anything-2-real-time camera predictor with
   detector-driven re-seeding of new objects). Detections overlapping a tracked
@@ -795,7 +797,7 @@ examples/             one script per functional area
   `join_tracks` and `assign_roles`, which read pitch positions; it logs a
   warning when one of them already ran. `homography_fit` still describes
   the pass's fit, with `predicted` cleared.
-* `join_tracks(result, max_gap=5.0, max_speed=9.0, slack=1.5, same_team=True)`
+* `join_tracks(result, max_gap=3.0, max_speed=9.0, slack=1.5, same_team=True)`
   (`pipeline/tracks.py`, registered as `join_tracks`) joins tracks into
   player tracks: it links each track end to a later track start at most
   `max_gap` s later, within `slack + max_speed * dt` m and, with
@@ -809,19 +811,21 @@ examples/             one script per functional area
   positions only. Metres and seconds, as in `track_ball`.
   Measured on SoccerNet GSR (`detector_yolo11l.pt` at confidence 0.3,
   ByteTrack's defaults, SigLIP teams, homographies smoothed first), all people
-  as one class, clip means; tuned on valid, scored once on the 49 test clips
-  of three other matches:
+  as one class, means over the 49 test clips (30 s each, three matches);
+  chosen on the valid clips of three other matches:
 
   | | HOTA | IDF1 | ID switches a clip |
   |---|---|---|---|
-  | no join | 59.2 | 66.4 | 58.6 |
+  | no join | 59.2 | 66.3 | 58.6 |
   | `max_gap=1.6` (the default until 2026-12) | 62.5 | 72.6 | 46.9 |
+  | `max_gap=3.0` | 63.5 | 74.7 | 44.6 |
   | `max_gap=5.0` | 64.1 | 76.3 | 42.6 |
 
-  From 1.6 to 5 s: HOTA +1.6 [1.1, 2.2], IDF1 +3.7 [2.9, 4.6], switches
-  -4.2 [-5.1, -3.5] (95%, paired by clip), better in each match. On valid
-  85% of the links over gaps up to 1.6 s are right, 60% at 3 to 5 s, 42% at
-  5 to 8 s: longer gaps still raise IDF1, but join different players.
+  From 1.6 to 3 s: HOTA +1.0 [0.7, 1.4], IDF1 +2.1 [1.5, 2.7], switches
+  -2.3 [-2.8, -1.8] (95%, paired by clip, clips drawn within each match),
+  better in each match; the same at confidence 0.25. 5 s scores higher, but is not the default: on the
+  valid clips, of the links between tracks of known players, those over 3 to
+  5 s are right in 48% (at `max_gap=3`: 82% up to 1.6 s, 60% from 1.6 to 3 s).
 * `assign_roles(result, n_kits=6, outlier_spread=3.0, min_box_share=0.5, off_pitch_margin=1.5)`
   (`pipeline/roles.py`, registered as `assign_roles`) finds the goalkeepers
   and referees the detector called players, track by track (player tracks
@@ -855,9 +859,11 @@ examples/             one script per functional area
   missing from `class_names` keeps the player's `class_id` (logged).
   It is for detectors that miss these roles. With `detector_yolo11l.pt`, which
   names 97 to 98% of the matched people rightly, it does not help on SoccerNet
-  GSR: people with the right role and team (F1, against leaving it out) -0.9
-  [-1.7, -0.3] on valid, where it calls players referees, and +0.1
-  [-0.2, 0.4] on test; none of 300 settings gained more than 0.01 on valid.
+  GSR: people with the right role and team (F1 in %, against leaving it out)
+  -0.9 [-1.7, -0.3] on valid, where it calls players referees, and +0.1
+  [-0.2, 0.4] on test; the best of 300 settings gained about 0.01 on valid.
+  That is after a join over up to 5 s; after 1.6 s or no join test shows no
+  clear change either.
 * `HomographyEstimator(pitch, *, min_prob=0.3, per_class=24, max_age_s=2.0, backoff_max_s=1.28, fit=None, temporal_filter=FilterConfig(), guard_rejected_fits=False)`, `reset(frame_rate=None)`
   (ADR 0005) is causal: `update(points, frame_size)` fits one frame on its
   `LinePoints` and the estimator's state. The points of at least `min_prob`,

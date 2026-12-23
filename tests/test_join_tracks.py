@@ -189,7 +189,7 @@ def test_join_tracks_leaves_gaps_beyond_max_gap_apart(stride):
     assert _ids_by_original(join_tracks(result, max_gap=1.5)) == {1: {1}, 2: {2}}
 
 
-def test_join_tracks_by_default_joins_over_gaps_of_up_to_five_seconds():
+def test_join_tracks_by_default_joins_over_gaps_of_up_to_three_seconds():
     """The default the SoccerNet GSR clips support (docs/ARCHITECTURE.md)."""
     still = _walk((50, 30), (0, 0))
 
@@ -197,8 +197,8 @@ def test_join_tracks_by_default_joins_over_gaps_of_up_to_five_seconds():
         tracks = [(1, 0, range(0, 19), still), (2, 0, range(start, start + 9), still)]
         return _ids_by_original(join_tracks(_result(tracks)))
 
-    assert ids(18 + 125) == {1: {1}, 2: {1}}
-    assert ids(18 + 126) == {1: {1}, 2: {2}}
+    assert ids(18 + 75) == {1: {1}, 2: {1}}
+    assert ids(18 + 76) == {1: {1}, 2: {2}}
 
 
 def test_join_tracks_leaves_tracks_too_far_apart_for_max_speed():

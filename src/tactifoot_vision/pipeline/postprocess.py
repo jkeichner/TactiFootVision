@@ -5,7 +5,7 @@ returns a new result and never changes its input (the new result may share
 the parts it leaves unchanged). Register it by name::
 
     @POSTPROCESSES.register("join_tracks")
-    def join_tracks(result: PipelineResult, max_gap: float = 5.0) -> PipelineResult: ...
+    def join_tracks(result: PipelineResult, max_gap: float = 3.0) -> PipelineResult: ...
 
     joined = join_tracks(result, max_gap=2.0)          # notebook mode
     joined = POSTPROCESSES.get("join_tracks")(result)  # by name, as run files do
