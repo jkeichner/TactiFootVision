@@ -586,15 +586,16 @@ examples/             one script per functional area
   and histograms of the full box measure the grass. Both are what
   `assign_roles` needs to tell the kits apart.
   UMAP stays the default although it takes most of the team step's time on a
-  short clip. On 106 SoccerNet-Tracking clips, with the default SigLIP
+  short clip. On 106 SoccerNet-Tracking clips of 30 s, with the default SigLIP
   features and crops, k-means on the raw embeddings is about as good on most
   clips and mixes the two teams up on a few. Share of player tracks with the
-  right team, mean over clips (worst clip), 5 seeds, for annotated boxes and
-  for YOLO with ByteTrack:
+  right team, at the better of the two numberings of each clip and seed: mean
+  over clips (worst clip), 5 seeds, for annotated boxes and for YOLO with
+  ByteTrack:
 
   | Clips, boxes | `"umap"` | `None` | `None` - `"umap"`, 95% interval | clips below 0.75, `None` |
   |---|---|---|---|---|
-  | 57 train, annotated | 0.999 (0.957) | 0.999 (0.957) | -0.000 [-0.002, +0.001] | 0 |
+  | 57 train, annotated | 0.999 (0.957) | 0.999 (0.957) | 0.000 [-0.002, +0.001] | 0 |
   | 57 train, detected | 0.970 (0.889) | 0.968 (0.861) | -0.002 [-0.005, +0.002] | 0 |
   | 49 test, annotated | 0.997 (0.950) | 0.954 (0.520) | -0.043 [-0.080, -0.012] | 4 |
   | 49 test, detected | 0.969 (0.810) | 0.960 (0.553) | -0.009 [-0.026, +0.001] | 1 |
