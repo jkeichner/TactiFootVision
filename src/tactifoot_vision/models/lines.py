@@ -204,7 +204,7 @@ class PitchLineModel(Model):
         session = {
             "started": _now(),
             "device": device,
-            "precision": _precision(device, self._lib.autocast_dtype),
+            "precision": _precision(device),
             "host": platform.node(),
             **_versions(),
         }
@@ -252,8 +252,10 @@ class PitchLineModel(Model):
         )
 
 
-def _precision(device: str, autocast_dtype: Callable) -> str:
+def _precision(device: str) -> str:
     """The training precision of ``device`` for the manifest: ``float32``, ``float16`` or ``bfloat16``."""
+    from tactifoot_vision.utils import autocast_dtype
+
     dtype = autocast_dtype(device)
     return "float32" if dtype is None else str(dtype).removeprefix("torch.")
 
