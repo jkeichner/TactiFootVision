@@ -76,6 +76,9 @@ class RFDETRDetector(Model):
         "resolution": "imgsz",
         "early_stopping_patience": "patience",
     }
+    # The compiled copy of the network that predicts on CUDA, made by the first
+    # predict; training discards it.
+    _compiled: Any = None
 
     def __init__(
         self,
@@ -85,6 +88,7 @@ class RFDETRDetector(Model):
         conf: float = 0.5,
         class_conf: Mapping[str, float] | None = None,
         resolution: int | None = None,
+        compile: bool = True,
         device: str | None = None,
     ) -> None:
         """
@@ -101,12 +105,19 @@ class RFDETRDetector(Model):
             resolution: square input size; ``None`` uses the checkpoint's training
                 resolution. Must be a multiple of patch size x windows (56 for
                 base/large-legacy, 32 for the others).
+            compile: on CUDA, predict with a compiled copy of the network in fp16.
+                The first ``predict`` makes it, which takes seconds. ``False``
+                predicts in float32 without compiling, as every other device
+                does: for short clips, where compiling fails, and for cards that
+                compute NaN in half precision (GTX 16xx) or have no memory left
+                for the copy.
             device: ``"cpu"``, ``"cuda"`` or ``"mps"``; ``None`` picks CUDA if available.
         """
         if size is not None and size not in SIZES:
             raise ValueError(f"Unknown RF-DETR size {size!r}; use one of {list(SIZES)}")
         self.size = size
         self.resolution = resolution
+        self.compile = compile
         self.class_conf = check_class_conf(class_conf)
         super().__init__(weights, conf=conf, device=device)
 
@@ -163,7 +174,7 @@ class RFDETRDetector(Model):
         import cv2
 
         rgb = cv2.cvtColor(image, cv2.COLOR_BGR2RGB)
-        found = self._rf.predict(
+        found = self._predictor().predict(
             rgb,
             threshold=self._lowest_conf,
             include_source_image=False,
@@ -186,6 +197,27 @@ class RFDETRDetector(Model):
             self._class_names, dtype=str
         )[detections.class_id]
         return self._apply_class_conf(detections)
+
+    def _predictor(self) -> Any:
+        """What predicts: the network, or on CUDA its compiled copy."""
+        if not self.compile or _rfdetr_device(self.device) != "cuda":
+            return self._rf
+        if self._compiled is None:
+            import torch
+
+            with (
+                warnings.catch_warnings(),
+                # Not ``inference(dtype=torch.float16)``: that computes the boxes in
+                # fp16 too, in steps of up to 1 px of a 1080p frame. Autocast keeps
+                # them in float32. A trace cannot use autocast's weight cache.
+                torch.autocast("cuda", torch.float16, cache_enabled=False),
+            ):
+                # The input size is fixed, so what tracing makes constant is.
+                warnings.simplefilter("ignore", torch.jit.TracerWarning)
+                # rfdetr compiles with torch.jit, which is deprecated.
+                warnings.simplefilter("ignore", FutureWarning)
+                self._compiled = self._rf.inference()
+        return self._compiled
 
     # --------------------------------------------------------------- training
     def _check_options(self, config: TrainConfig) -> None:
@@ -250,6 +282,7 @@ class RFDETRDetector(Model):
 
         best = run_dir / "checkpoint_best_total.pth"
         earlier = best.stat().st_mtime_ns if best.is_file() else None
+        self._compiled = None  # it holds the weights from before this run
         self._rf.train(**kwargs)
         # Predict at the resolution the weights were trained at.
         self.resolution = int(kwargs["resolution"])

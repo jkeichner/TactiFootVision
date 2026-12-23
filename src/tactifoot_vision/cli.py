@@ -4,7 +4,7 @@ tactifoot init pipeline.yaml
 tactifoot run pipeline.yaml --video match.mp4 --output-dir outputs/match
 tactifoot train yolo --data data/datasets/football_yolo --weights yolo11n.pt --epochs 50
 tactifoot train lines --calibration data/SoccerNetCalibration --gamestate data/SoccerNetGS
-tactifoot evaluate yolo --weights detector_yolo11l.pt --data data/datasets/football_yolo
+tactifoot evaluate rfdetr --weights rfdetr_football.pth --data data/datasets/football_yolo
 tactifoot compare-statsbomb outputs/match --statsbomb data/statsbomb --output-dir outputs/compare
 tactifoot info
 
