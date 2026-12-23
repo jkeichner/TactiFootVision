@@ -303,12 +303,14 @@ def _exit_interrupted_at(step: int) -> bool:
     The points are those where Python handles a signal: where a function starts
     and where a call has returned.
     """
-    begun, release = threading.Barrier(3), threading.Event()
+    begun = threading.Barrier(3)
     ran, hung = [], []
 
-    def detect() -> None:
+    def detect() -> None:  # busy until the exit has begun
         begun.wait(5)
-        release.wait(0.01)
+        give_up = time.monotonic() + 5
+        while not stages._stopped and time.monotonic() < give_up:
+            time.sleep(0.001)
 
     def track() -> None:
         begun.wait(5)
