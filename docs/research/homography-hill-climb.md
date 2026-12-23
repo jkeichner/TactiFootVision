@@ -171,7 +171,7 @@ REPORT sections 13 to 19; `GUARD_RULE.md`.
   - **The rule said a failure removes the guard: it was removed.** The package returns a rejected fit as it is, as the held-out run measured. The four frozen rows rerun on valid and calib-valid equal their records on both tracks (`experiments/homography_joint/results/compare_runs_*_noguard_ebd8de5.json`).
   - **Part 4, the last attempt** (written before anything was fetched, trained or run). The plan was to judge the guard on untouched footage, the GSR challenge split (36 clips from Hugging Face, `SoccerNet/SN-GSR-2025`; the recorded share is gone), against a reference: the median of the other trainings' accepted fits on a frame one training's filter rejects.
     - **A gate came first:** the reference measured against GSR's truth camera on valid (`experiments/homography_joint/results/guard_part4_valid.json`). It covers 287 of 641 rejected frames; median 0.57 m, p90 1.92 m. The p90 exceeds the 1.0 m the harm margin needs.
-    - **So the run was uninformative.** The guard stays out for good, and the challenge footage was not run.
+    - **So the run was uninformative.** The rule kept the guard out, and the challenge footage was not run. (Since 2026-12-22 the guard is an option, off by default: ADR 0005.)
     - **The guard's reconstruction** from per-frame logs equals the recorded strict runs on every frame.
     - **For the record, on valid** (development; the protocol's D1b p95, `guard_challenge.py descriptive`, `experiments/homography_joint/results/guard_part4_valid_descriptive.json`): it would have brought seed 4's worst clip from 27.58 to 0.48 m and seed 1's from 2.06 to 0.56 m.
 
