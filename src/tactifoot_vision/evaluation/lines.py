@@ -30,9 +30,8 @@ def evaluate_lines(
 
     Each clip's video runs frame by frame through ``model`` and a
     :class:`~tactifoot_vision.pitch.HomographyEstimator` (``estimator``: its
-    keyword arguments), through the pipeline's own
-    :func:`~tactifoot_vision.pipeline.homographies.frame_homography`, using the
-    clip's frame rate (``clip.fps``) and failing with :class:`RuntimeError` if
+    keyword arguments), as in :meth:`Pipeline.run
+    <tactifoot_vision.pipeline.Pipeline.run>`, using the clip's frame rate (``clip.fps``) and failing with :class:`RuntimeError` if
     the video does not yield all ``len(clip)`` frames. When
     ``independent_frames`` is true, the estimator is reset before every frame
     and whole-video smoothing is skipped, so frames of a non-sequential clip
@@ -53,7 +52,6 @@ def evaluate_lines(
         PipelineResult,
         smooth_homographies,
     )
-    from tactifoot_vision.pipeline.homographies import frame_homography
     from tactifoot_vision.pitch import HomographyEstimator
 
     if model.task != Task.LINES:
@@ -74,7 +72,8 @@ def evaluate_lines(
         for index, frame in reader.frames():
             if independent_frames:
                 homography.reset(frame_rate=fps)
-            _, matrix = frame_homography(model, homography, frame)
+            size = (frame.shape[1], frame.shape[0])
+            matrix = homography.update(model.predict(frame), size)
             frames.append(FrameResult(index, index / fps, empty, empty, ball_candidates=empty,
                                       homography=matrix, homography_fit=homography.fit))  # fmt: skip
         if len(frames) != len(clip):

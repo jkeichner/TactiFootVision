@@ -277,7 +277,6 @@ def test_evaluate_lines_smooths_with_the_estimator_s_own_filter(tmp_path):
     """The final track evaluate_lines scores is the RTS pass of the filter its estimator ran, not of the default one."""
     from tactifoot_vision.evaluation import evaluate_lines
     from tactifoot_vision.pipeline import smooth_homographies
-    from tactifoot_vision.pipeline.homographies import frame_homography
 
     clip = synthetic_pitch_clip(
         tmp_path / "pan.mp4", [_camera(pan) for pan in range(8)], FRAME
@@ -302,7 +301,7 @@ def test_evaluate_lines_smooths_with_the_estimator_s_own_filter(tmp_path):
     estimator.reset(frame_rate=reader.fps)
     empty, frames = sv.Detections.empty(), []
     for index, frame in reader.frames():
-        _, matrix = frame_homography(model, estimator, frame)
+        matrix = estimator.update(model.predict(frame), reader.size)
         frames.append(FrameResult(index, index / reader.fps, empty, empty, ball_candidates=empty,
                                   homography=matrix, homography_fit=estimator.fit))  # fmt: skip
     result = PipelineResult(frames, reader.fps, reader.size, [], estimator.pitch)
