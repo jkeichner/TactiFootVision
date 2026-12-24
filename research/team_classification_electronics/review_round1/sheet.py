@@ -22,7 +22,7 @@ sources = {"train": lambda: F.tracking_clips(exp, "train"), "v3": F.v3_halves}
 for split in sys.argv[1:]:
     rng, tiles = np.random.default_rng(1), []
     clips = list(sources[split]())
-    for k in rng.choice(len(clips), 12, replace=False):
+    for k in rng.choice(len(clips), 12, replace=len(clips) < 12):
         frames = clips[k][1]()
         _, load, rows = frames[rng.integers(len(frames))]
         frame = load()
