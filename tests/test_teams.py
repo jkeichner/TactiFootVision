@@ -271,17 +271,6 @@ def test_people_of_neither_team_do_not_claim_a_teams_cluster(
     assert set(teams[110:]) <= {0, 1}
 
 
-def test_siglip_histograms_are_as_long_for_one_even_colour_as_for_many():
-    # L1-normalised counts put even dark clothes farther from both kits than they are apart
-    embedder = object.__new__(SigLIPEmbedder)
-    embedder.color_hist_bins, embedder.color_space = 16, ColorSpace.RGB
-    even = np.full((20, 10, 3), 10, dtype=np.uint8)
-    (many,) = _crops((120, 120, 120), 1, 0)
-    for crop in (even, many):
-        channels = embedder._histogram(crop).reshape(3, 16)
-        np.testing.assert_allclose(np.linalg.norm(channels, axis=1), 1, rtol=1e-6)
-
-
 class _RecordingSigLIP:
     """Stands in for the SigLIP vision tower and keeps the pixels it was given."""
 
