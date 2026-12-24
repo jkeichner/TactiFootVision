@@ -18,10 +18,16 @@ MIN_UMAP_SAMPLES = 30
 # From this many crops on (and more than teams) k-means gets a spare cluster; among
 # fewer it would hold a crop or two of a team.
 MIN_SPARE_SAMPLES = 30
-# With fewer numbers per crop the halves of one kit lie as far apart as two kits do,
-# so nothing tells a halved team from a spare cluster (the package's embedders give
+# With fewer numbers per crop the halves of one kit share as few neighbours as two kits
+# do, so nothing tells a halved team from a spare cluster (the package's embedders give
 # 512 and more).
 MIN_SPARE_DIMS = 64
+# Two clusters are one kit when at least this share of the neighbours their crops would
+# have in each other, were the crops mixed at random, are there. Of about 330 measured
+# splits, pairs of teams had at most 0.13 with few exceptions and halves of one team
+# mostly 0.2 and more.
+ONE_KIT_LINKS = 0.15
+LINK_NEIGHBORS = 15
 
 
 class TeamClassifier:
@@ -34,10 +40,9 @@ class TeamClassifier:
     people of neither team (staff, or referees and goalkeepers a detector calls
     players), who otherwise can claim a team's cluster and leave both teams in
     the other. Two clusters are then joined into one team: the smallest and the
-    one nearest it, or two of the others when they are one kit, their mean
-    embeddings no farther apart than the crops of each lie from their own mean
-    (few players of a team in view, and k-means halved the other team).
-    Team numbers are
+    one nearest it, or two of the others when they are one kit, many crops of
+    each having their nearest neighbours in the other (few players of a team
+    in view, and k-means halved the other team). Team numbers are
     deterministic for the same data and ``seed``: the two largest teams are
     0 and 1 (ordered by the first coordinate of their centres), further
     teams follow by size.
@@ -226,20 +231,22 @@ def _one_team(
     Whether two clusters are one kit is asked of the embeddings: UMAP lays
     groups out at distances that say little about how alike they are.
     """
+    from sklearn.neighbors import NearestNeighbors
+
     *largest, smallest = np.argsort(-sizes, kind="stable")
-    means, spreads = {}, {}
-    for cluster in largest:
-        own = embeddings[labels == cluster]
-        means[cluster] = own.mean(axis=0)
-        spreads[cluster] = np.linalg.norm(own - means[cluster], axis=1).mean()
+    # no more neighbours than a crop has in its own cluster
+    n_neighbors = max(1, min(LINK_NEIGHBORS, sizes[largest].min() - 1))
+    near = NearestNeighbors(n_neighbors=n_neighbors).fit(embeddings).kneighbors()[1]
+    near = labels[near]
 
-    def gap(pair: tuple[int, int]) -> float:
+    def links(pair: tuple[int, int]) -> float:
         a, b = pair
-        distance = np.linalg.norm(means[a] - means[b])
-        return float(distance - (spreads[a] + spreads[b]) / 2)
+        found = (near[labels == a] == b).sum() + (near[labels == b] == a).sum()
+        at_random = 2 * n_neighbors * sizes[a] * sizes[b] / len(labels)
+        return float(found / at_random)
 
-    closest = min(combinations(largest, 2), key=gap)
-    if gap(closest) < 0:
+    closest = max(combinations(largest, 2), key=links)
+    if links(closest) >= ONE_KIT_LINKS:
         return closest
     distances = np.linalg.norm(centres[largest] - centres[smallest], axis=1)
     return largest[distances.argmin()], smallest
