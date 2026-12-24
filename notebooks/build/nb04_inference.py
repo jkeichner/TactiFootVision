@@ -349,7 +349,9 @@ if has_sam2:
 Teams are found without labels. `extract_crops` cuts the central part of each
 player box (shirt and shorts, little grass); an embedder turns each crop into a
 feature vector; `TeamClassifier` reduces them with UMAP and clusters them into
-two teams. Referees and goalkeepers are handled by the pipeline later.
+two teams, with a spare cluster for people in other clothes: this detector
+calls goalkeepers and staff players too. The classifier still gives them the
+nearer team; the pipeline handles the referees and goalkeepers a detector names.
 """)
     nb.code("""
 crops = []

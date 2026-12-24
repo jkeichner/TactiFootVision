@@ -1522,6 +1522,39 @@ def test_plot_training_ultralytics_and_rfdetr(tmp_path: Path) -> None:
     assert isinstance(viz.plot_training(pd.DataFrame({"epoch": [1]})), Figure)
 
 
+@pytest.mark.parametrize("model_type", [None, "rfdetr"])
+@pytest.mark.parametrize("panels", [1, 2, 3, 6])
+def test_plot_training_keeps_its_title_and_legend_apart(
+    tmp_path: Path, panels: int, model_type: str | None
+) -> None:
+    from matplotlib.backends.backend_agg import FigureCanvasAgg
+
+    epochs = np.arange(1, 101)
+    history = pd.DataFrame({"epoch": epochs})
+    for term in ("loss", "box_loss", "cls_loss", "dfl_loss", "ce_loss", "giou_loss")[
+        :panels
+    ]:
+        history[f"train/{term}"] = history[f"val/{term}"] = 1 / epochs
+    run = (
+        TrainResult(model_type, tmp_path / "best.pt", tmp_path, history, {})
+        if model_type
+        else history
+    )
+    fig = viz.plot_training(run)
+    canvas = FigureCanvasAgg(fig)
+    canvas.draw()
+    visible = [ax for ax in fig.axes if ax.get_visible()]
+    assert len(visible) == panels
+    renderer = canvas.get_renderer()
+    title = fig._suptitle.get_window_extent(renderer)
+    legend = fig.legends[0].get_window_extent(renderer)
+    assert not title.overlaps(legend)
+    for box in (title, legend):
+        assert fig.bbox.x0 <= box.x0 and box.x1 <= fig.bbox.x1
+        assert fig.bbox.y0 <= box.y0 and box.y1 <= fig.bbox.y1
+        assert not any(box.overlaps(ax.get_tightbbox(renderer)) for ax in visible)
+
+
 def test_plot_training_joins_the_validated_epochs() -> None:
     validated = [np.nan, 0.3, np.nan, 0.5, np.nan, 0.4]  # RF-DETR, eval_interval=2
     history = pd.DataFrame(

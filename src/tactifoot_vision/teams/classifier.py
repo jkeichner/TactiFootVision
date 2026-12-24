@@ -3,6 +3,7 @@
 import logging
 from collections.abc import Sequence
 from functools import cache
+from itertools import combinations
 from typing import Any, Self
 
 import numpy as np
@@ -14,27 +15,48 @@ logger = logging.getLogger(__name__)
 
 # Below this many crops UMAP fails or returns unstable layouts; cluster directly.
 MIN_UMAP_SAMPLES = 30
+# From this many crops on (and more than teams) k-means gets a spare cluster; among
+# fewer it would hold a crop or two of a team.
+MIN_SPARE_SAMPLES = 30
+# With only a few numbers per crop (mean colour) the halves of one kit share as few
+# neighbours as two kits do, so nothing tells a halved team from a spare cluster. The
+# package's embedders give 512 and more.
+MIN_SPARE_DIMS = 16
+# Two clusters are one kit when at least this share of the neighbours their crops would
+# have in each other, were the crops mixed at random, are there. Pairs of teams mostly
+# measured under 0.1. Halves of one team mostly measured 0.2 to 0.4 on broadcast clips, but
+# down to 0.05 on panoramas where a kit looks different in sun and shade.
+ONE_KIT_LINKS = 0.15
+LINK_NEIGHBORS = 15
 
 
 class TeamClassifier:
     """Splits player crops into ``n_teams`` teams without labels.
 
     Crops are embedded (``"siglip"``, ``"resnet"`` or any :class:`Embedder`),
-    optionally reduced with UMAP, and clustered with k-means. Team numbers are
-    deterministic for the same data and ``seed``: the two largest clusters are
-    teams 0 and 1 (ordered by the first coordinate of their centres), further
-    clusters follow by size.
+    optionally reduced with UMAP, and clustered with k-means. From
+    ``MIN_SPARE_SAMPLES`` crops on (and for embeddings of at least
+    ``MIN_SPARE_DIMS`` numbers) there is one cluster more than teams, for
+    people of neither team (staff, or referees and goalkeepers a detector calls
+    players), who otherwise can claim a team's cluster and leave both teams in
+    the other. Two clusters are then joined into one team: the smallest and the
+    one nearest it, or two of the others when they are one kit, many crops of
+    each having their nearest neighbours in the other (few players of a team
+    in view, and k-means halved the other team). Team numbers are
+    deterministic for the same data and ``seed``: the two largest teams are
+    0 and 1 (ordered by the first coordinate of their largest cluster's centre), further
+    teams follow by size.
 
     >>> classifier = TeamClassifier("siglip").fit(player_crops)
     >>> teams = classifier.predict(crops)
 
     Args:
         embedder: registry name or an :class:`Embedder` instance.
-        n_teams: number of clusters.
+        n_teams: number of teams.
         reducer: ``"umap"`` or ``None`` (cluster the raw embeddings). ``None``
-            can save several seconds on a process's first fit, but it mixed the
-            teams up where UMAP did not: on 4 of 106 SoccerNet clips with
-            annotated boxes, on 1 with detected ones (``docs/ARCHITECTURE.md``).
+            can save several seconds on a process's first fit, but on 49
+            SoccerNet clips it put 1 to 3% fewer tracks into the right team
+            (``docs/ARCHITECTURE.md``).
         umap_components, umap_neighbors, umap_min_dist: UMAP settings.
         seed: random state of UMAP, k-means and the fit subsample.
         max_fit_samples: fit on at most this many embeddings (a seeded random
@@ -122,21 +144,34 @@ class TeamClassifier:
             features = features[
                 rng.choice(len(features), self.max_fit_samples, replace=False)
             ]
+        embeddings = features
         self._umap = None
         if self.reducer == Reducer.UMAP:
             if len(features) >= MIN_UMAP_SAMPLES:
                 features = self._fit_umap(features)
             else:
                 logger.info("Only %d crops: clustering without UMAP", len(features))
-        kmeans = KMeans(n_clusters=self.n_teams, n_init=10, random_state=self.seed)
-        labels = kmeans.fit_predict(features)
-        by_size = np.argsort(
-            -np.bincount(labels, minlength=self.n_teams), kind="stable"
+        spare = (
+            len(embeddings) >= MIN_SPARE_SAMPLES
+            and len(embeddings) > self.n_teams
+            and embeddings.shape[1] >= MIN_SPARE_DIMS
         )
-        teams = sorted(by_size[:2], key=lambda c: kmeans.cluster_centers_[c, 0])
-        order = [*teams, *by_size[2:]]
-        self._team_of_cluster = np.empty(self.n_teams, dtype=int)
-        self._team_of_cluster[order] = np.arange(self.n_teams)
+        n_clusters = self.n_teams + 1 if spare else self.n_teams
+        kmeans = KMeans(n_clusters=n_clusters, n_init=10, random_state=self.seed)
+        labels = kmeans.fit_predict(features)
+        centres = kmeans.cluster_centers_
+        sizes = np.bincount(labels, minlength=n_clusters)
+        joined = None
+        if spare:
+            kept, joined = _one_team(embeddings, labels, centres, sizes)
+            sizes[kept] += sizes[joined]
+            sizes[joined] = -1  # sorts last
+        by_size = np.argsort(-sizes, kind="stable")[: self.n_teams]
+        teams = sorted(by_size[:2], key=lambda c: centres[c, 0])
+        self._team_of_cluster = np.empty(n_clusters, dtype=int)
+        self._team_of_cluster[[*teams, *by_size[2:]]] = np.arange(self.n_teams)
+        if joined is not None:
+            self._team_of_cluster[joined] = self._team_of_cluster[kept]
         self._kmeans = kmeans
         logger.info(
             "Fitted %d teams on %d crops (sizes %s)",
@@ -186,6 +221,37 @@ class TeamClassifier:
             f"TeamClassifier(embedder={type(self.embedder).__name__}, n_teams={self.n_teams}, "
             f"reducer={self.reducer!r}, fitted={self.is_fitted})"
         )
+
+
+def _one_team(
+    embeddings: np.ndarray, labels: np.ndarray, centres: np.ndarray, sizes: np.ndarray
+) -> tuple[int, int]:
+    """The two clusters to join, one of ``n_teams + 1`` being too many, larger first.
+
+    Whether two clusters are one kit is asked of the embeddings: UMAP lays
+    groups out at distances that say little about how alike they are.
+    """
+    from sklearn.neighbors import NearestNeighbors
+
+    *largest, smallest = np.argsort(-sizes, kind="stable")
+    if sizes[smallest] == 0:  # fewer different crops than clusters: no team to join
+        return largest[0], smallest
+    # no more neighbours than a crop has in its own cluster
+    n_neighbors = max(1, min(LINK_NEIGHBORS, sizes[largest].min() - 1))
+    near = NearestNeighbors(n_neighbors=n_neighbors).fit(embeddings).kneighbors()[1]
+    near = labels[near]
+
+    def links(pair: tuple[int, int]) -> float:
+        a, b = pair
+        found = (near[labels == a] == b).sum() + (near[labels == b] == a).sum()
+        at_random = 2 * n_neighbors * sizes[a] * sizes[b] / len(labels)
+        return float(found / at_random)
+
+    closest = max(combinations(largest, 2), key=links)
+    if links(closest) >= ONE_KIT_LINKS:
+        return closest
+    distances = np.linalg.norm(centres[largest] - centres[smallest], axis=1)
+    return largest[distances.argmin()], smallest
 
 
 @cache

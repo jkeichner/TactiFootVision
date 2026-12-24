@@ -249,6 +249,85 @@ def test_umap_is_skipped_for_a_handful_of_crops():
     )
 
 
+def _kits(
+    sizes: Sequence[int], centres: Sequence[float] | float = 2.5
+) -> tuple[np.ndarray, np.ndarray]:
+    """Made-up embeddings of kits farther apart than their crops spread, and each one's kit.
+
+    Every kit lies on an axis of its own, ``centres`` away from the origin.
+    """
+    kits = np.repeat(np.arange(len(sizes)), sizes)
+    means = np.eye(len(sizes), 128) * np.broadcast_to(centres, len(sizes))[:, None]
+    noise = np.random.default_rng(0).normal(0, 0.1, (len(kits), 128))
+    return (means[kits] + noise).astype(np.float32), kits
+
+
+@pytest.mark.parametrize(
+    ("reducer", "seed"), [(None, 0), ("umap", 0), ("umap", 2), ("umap", 7)]
+)
+def test_people_of_neither_team_do_not_claim_a_teams_cluster(reducer, seed):
+    # a detector without a referee or staff class calls these 20 crops players as well
+    embeddings, kits = _kits([60, 60, 20], centres=[1.8, 2.0, 8.0])
+    classifier = TeamClassifier(MeanColorEmbedder(), reducer=reducer, seed=seed)
+    teams = classifier.fit_embeddings(embeddings).predict_embeddings(embeddings)
+    first, second, others = (set(teams[kits == kit]) for kit in range(3))
+    assert len(first) == len(second) == 1 and first != second
+    # the spare cluster joins one team whole: the nearest, but UMAP's distances are arbitrary
+    assert len(others) == 1
+    if reducer is None:
+        assert others == first
+
+
+@pytest.mark.parametrize("reducer", [None, "umap"])
+@pytest.mark.parametrize("sizes", [(90, 10), (90, 20), (70, 60, 15)])
+def test_a_team_with_few_players_in_view_stays_a_team(reducer, sizes):
+    # nobody else in view: k-means halves a big team, whose halves are one kit
+    embeddings, kits = _kits(sizes)
+    classifier = TeamClassifier(
+        MeanColorEmbedder(), n_teams=len(sizes), reducer=reducer
+    ).fit_embeddings(embeddings)
+    teams = classifier.predict_embeddings(embeddings)
+    assert len(set(zip(kits, teams, strict=True))) == len(sizes)
+    assert set(teams) == set(range(len(sizes)))
+
+
+@pytest.mark.parametrize("reducer", [None, "umap"])
+def test_teams_in_similar_kits_are_not_taken_for_one(reducer):
+    # the teams' means lie closer than the crops of each spread around them
+    embeddings, kits = _kits([60, 60, 20], centres=[0.6, 0.6, 2.5])
+    classifier = TeamClassifier(MeanColorEmbedder(), reducer=reducer)
+    teams = classifier.fit_embeddings(embeddings).predict_embeddings(embeddings)
+    assert len(set(teams[kits == 0])) == len(set(teams[kits == 1])) == 1
+    assert teams[0] != teams[60]
+
+
+def test_few_numbers_per_crop_leave_no_spare_cluster():
+    # halves of one kit then share as few neighbours as two kits do: the rule cannot tell
+    noise = np.random.default_rng(0).normal(0, 0.1, (440, 2))
+    embeddings = noise + np.repeat([[0.0, 0.0], [0.8, 0.0]], [400, 40], axis=0)
+    classifier = TeamClassifier(MeanColorEmbedder(), reducer=None)
+    teams = classifier.fit_embeddings(embeddings).predict_embeddings(embeddings)
+    assert len(set(teams[:400])) == len(set(teams[400:])) == 1
+    assert teams[0] != teams[400]
+
+
+@pytest.mark.filterwarnings("error::RuntimeWarning")
+@pytest.mark.filterwarnings("ignore:Number of distinct clusters")
+@pytest.mark.parametrize("others", [0, 1])
+def test_an_empty_spare_cluster_joins_no_teams(others):
+    embeddings = np.eye(2, 64)[[0] * (30 - others) + [1] * others]
+    classifier = TeamClassifier(MeanColorEmbedder(), reducer=None)
+    teams = classifier.fit_embeddings(embeddings).predict_embeddings(embeddings)
+    assert len(set(teams[: 30 - others])) == 1 and len(set(teams)) == 1 + others
+
+
+def test_as_many_crops_as_teams_leave_no_spare_cluster():
+    embeddings, _ = _kits([1] * 30)
+    classifier = TeamClassifier(MeanColorEmbedder(), n_teams=30, reducer=None)
+    teams = classifier.fit_embeddings(embeddings).predict_embeddings(embeddings)
+    assert sorted(teams) == list(range(30))
+
+
 class _RecordingSigLIP:
     """Stands in for the SigLIP vision tower and keeps the pixels it was given."""
 

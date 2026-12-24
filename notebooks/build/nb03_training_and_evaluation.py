@@ -192,7 +192,8 @@ find players this small. RF-DETR's own log is long, so `%%capture` keeps it
 out of the notebook (`rfdetr_log.show()` prints it).
 """)
     nb.code("""
-%%capture rfdetr_log
+%%capture --no-display rfdetr_log
+# --no-display: RF-DETR prints its metrics through a widget, which fails under a plain %%capture.
 if has_rfdetr:
     # RF-DETR logs every checkpoint it opens and suggests a faster model on its first
     # prediction, and torch warns about a meshgrid argument inside it; all benign here.
