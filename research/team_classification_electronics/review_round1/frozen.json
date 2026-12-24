@@ -1,0 +1,163 @@
+{
+ "note": "Written after the development scores (job 261224-180744-1229) and before any held-out score of the new variants. The splits of a comparison leave out test where the paper already tests it.",
+ "selected": {
+  "shirt_color": {
+   "config": "lab@pose",
+   "development_crop": 0.96
+  },
+  "shirt_embedding": {
+   "config": "siglip_rgb@parse",
+   "development_crop": 0.95
+  }
+ },
+ "comparisons": [
+  {
+   "id": "shirt color against SigLIP + RGB",
+   "a": "lab@pose",
+   "a_unit": "crop",
+   "b": "siglip_rgb@c0.2",
+   "b_unit": "crop",
+   "splits": [
+    "test",
+    "valid",
+    "v3"
+   ]
+  },
+  {
+   "id": "shirt color against CLIP + RGB, track mean",
+   "a": "lab@pose",
+   "a_unit": "mean",
+   "b": "clip_rgb@c0.2",
+   "b_unit": "mean",
+   "splits": [
+    "test",
+    "valid"
+   ]
+  },
+  {
+   "id": "mean color: shirt against center crop",
+   "a": "lab@pose",
+   "a_unit": "crop",
+   "b": "lab@c0.2",
+   "b_unit": "crop",
+   "splits": [
+    "test",
+    "valid",
+    "v3"
+   ]
+  },
+  {
+   "id": "SigLIP + RGB: shirt against center crop",
+   "a": "siglip_rgb@parse",
+   "a_unit": "crop",
+   "b": "siglip_rgb@c0.2",
+   "b_unit": "crop",
+   "splits": [
+    "test",
+    "valid",
+    "v3"
+   ]
+  },
+  {
+   "id": "SAM2 histogram without against with black pixels",
+   "a": "hist@sam2",
+   "a_unit": "crop",
+   "b": "hist@sam2_black",
+   "b_unit": "crop",
+   "splits": [
+    "test",
+    "valid",
+    "v3"
+   ]
+  },
+  {
+   "id": "SAM2 CLIP + RGB: mean fill and player histogram against black",
+   "a": "clip_rgb@sam2:mean+fg",
+   "a_unit": "crop",
+   "b": "clip_rgb@sam2:black+black",
+   "b_unit": "crop",
+   "splits": [
+    "test",
+    "valid",
+    "v3"
+   ]
+  },
+  {
+   "id": "SigLIP + RGB against SigLIP alone",
+   "a": "siglip_rgb@c0.2",
+   "a_unit": "crop",
+   "b": "siglip@c0.2",
+   "b_unit": "crop",
+   "splits": [
+    "test",
+    "valid",
+    "v3"
+   ]
+  },
+  {
+   "id": "CLIP + RGB: r = 0.2 against full box",
+   "a": "clip_rgb@c0.2",
+   "a_unit": "crop",
+   "b": "clip_rgb@c1.0",
+   "b_unit": "crop",
+   "splits": [
+    "valid",
+    "v3"
+   ]
+  },
+  {
+   "id": "SigLIP + RGB against standardized histogram",
+   "a": "siglip_rgb@c0.2",
+   "a_unit": "crop",
+   "b": "std_hist@c0.2",
+   "b_unit": "crop",
+   "splits": [
+    "valid",
+    "v3"
+   ]
+  },
+  {
+   "id": "SigLIP + RGB against CLIP + RGB",
+   "a": "siglip_rgb@c0.2",
+   "a_unit": "crop",
+   "b": "clip_rgb@c0.2",
+   "b_unit": "crop",
+   "splits": [
+    "valid",
+    "v3"
+   ]
+  },
+  {
+   "id": "CLIP + RGB: track mean against vote",
+   "a": "clip_rgb@c0.2",
+   "a_unit": "mean",
+   "b": "clip_rgb@c0.2",
+   "b_unit": "vote",
+   "splits": [
+    "valid"
+   ]
+  },
+  {
+   "id": "CLIP + RGB track mean: annotated against detected boxes",
+   "a": "clip_rgb@c0.2",
+   "a_unit": "mean_boxes",
+   "b": "clip_rgb@c0.2",
+   "b_unit": "mean_boxes",
+   "splits": [
+    "test"
+   ],
+   "b_split": "detected"
+  },
+  {
+   "id": "SigLIP + RGB track mean: annotated against detected boxes",
+   "a": "siglip_rgb@c0.2",
+   "a_unit": "mean_boxes",
+   "b": "siglip_rgb@c0.2",
+   "b_unit": "mean_boxes",
+   "splits": [
+    "test"
+   ],
+   "b_split": "detected"
+  }
+ ]
+}
