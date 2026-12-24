@@ -195,7 +195,7 @@ class Models:
     @torch.inference_mode()
     def shirts(self, crops):
         out = []
-        chunks = [crops[i : i + 32] for i in range(0, len(crops), 32)]
+        chunks = [crops[i : i + 8] for i in range(0, len(crops), 8)]
 
         def prepare(chunk):
             return self.parse_in([cv2.cvtColor(c, cv2.COLOR_BGR2RGB) for c in chunk], return_tensors="pt").pixel_values
