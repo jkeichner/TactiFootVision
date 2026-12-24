@@ -252,7 +252,7 @@ def test_umap_is_skipped_for_a_handful_of_crops():
 @pytest.mark.parametrize(
     ("reducer", "cream_kit", "staff_kit", "seed"),
     [
-        (None, (90, 140, 200), (200, 20, 15), 0),
+        (None, (90, 140, 200), (200, 120, 15), 0),
         ("umap", (140, 190, 200), (70, 20, 15), 0),
         ("umap", (140, 190, 200), (70, 20, 15), 1),
         ("umap", (140, 190, 200), (70, 20, 15), 3),
@@ -268,7 +268,39 @@ def test_people_of_neither_team_do_not_claim_a_teams_cluster(
     )
     assert len(set(teams[:60])) == 1 and len(set(teams[60:110])) == 1
     assert teams[0] != teams[60]
-    assert set(teams[110:]) <= {0, 1}
+    # the spare cluster takes the team of the kit nearest it
+    kits = np.array([(40, 40, 200), cream_kit]), np.array(staff_kit)
+    if reducer is None:  # UMAP's distances between groups are arbitrary
+        nearer = int(np.linalg.norm(kits[0] - kits[1], axis=1).argmin())
+        assert set(teams[110:]) == {teams[[0, 60][nearer]]}
+
+
+def _kits(sizes: Sequence[int], seed: int = 0) -> tuple[np.ndarray, np.ndarray]:
+    """Made-up embeddings of kits farther apart than their crops spread, and each one's kit."""
+    rng = np.random.default_rng(seed)
+    kits = np.repeat(np.arange(len(sizes)), sizes)
+    centres = 2.5 * np.eye(len(sizes), 128)
+    return centres[kits] + rng.normal(0, 0.1, (len(kits), 128)), kits
+
+
+@pytest.mark.parametrize("reducer", [None, "umap"])
+@pytest.mark.parametrize("sizes", [(90, 10), (90, 20), (70, 60, 15)])
+def test_a_team_with_few_players_in_view_stays_a_team(reducer, sizes):
+    # nobody else in view: k-means halves a big team, whose halves are one kit
+    embeddings, kits = _kits(sizes)
+    classifier = TeamClassifier(
+        MeanColorEmbedder(), n_teams=len(sizes), reducer=reducer
+    ).fit_embeddings(embeddings)
+    teams = classifier.predict_embeddings(embeddings)
+    assert len(set(zip(kits, teams, strict=True))) == len(sizes)
+    assert set(teams) == set(range(len(sizes)))
+
+
+def test_as_many_crops_as_teams_leave_no_spare_cluster():
+    embeddings, _ = _kits([1] * 30)
+    classifier = TeamClassifier(MeanColorEmbedder(), n_teams=30, reducer=None)
+    teams = classifier.fit_embeddings(embeddings).predict_embeddings(embeddings)
+    assert sorted(teams) == list(range(30))
 
 
 class _RecordingSigLIP:

@@ -3,6 +3,7 @@
 import logging
 from collections.abc import Sequence
 from functools import cache
+from itertools import combinations
 from typing import Any, Self
 
 import numpy as np
@@ -12,9 +13,11 @@ from tactifoot_vision.teams.embedders import EMBEDDERS, Embedder
 
 logger = logging.getLogger(__name__)
 
-# Below this many crops UMAP fails or returns unstable layouts, and a spare cluster
-# would hold a crop or two of a team: cluster directly, into the teams alone.
+# Below this many crops UMAP fails or returns unstable layouts; cluster directly.
 MIN_UMAP_SAMPLES = 30
+# From this many crops on (and more than teams) k-means gets a spare cluster; among
+# fewer it would hold a crop or two of a team.
+MIN_SPARE_SAMPLES = 30
 
 
 class TeamClassifier:
@@ -22,13 +25,16 @@ class TeamClassifier:
 
     Crops are embedded (``"siglip"``, ``"resnet"`` or any :class:`Embedder`),
     optionally reduced with UMAP, and clustered with k-means. From
-    ``MIN_UMAP_SAMPLES`` crops on there is one cluster more than teams: it takes
+    ``MIN_SPARE_SAMPLES`` crops on there is one cluster more than teams, for
     people of neither team (staff, or referees and goalkeepers a detector calls
     players), who otherwise can claim a team's cluster and leave both teams in
-    the other. The smallest cluster is the spare one, and its crops
-    get the team of the nearest cluster. Team numbers are
-    deterministic for the same data and ``seed``: the two largest clusters are
-    teams 0 and 1 (ordered by the first coordinate of their centres), further
+    the other. Two clusters are then joined into one team: the smallest and the
+    one nearest it, or two of the others when they are one kit, their mean
+    embeddings no farther apart than the crops of each lie from their own mean
+    (few players of a team in view, and k-means halved the other team).
+    Team numbers are
+    deterministic for the same data and ``seed``: the two largest teams are
+    0 and 1 (ordered by the first coordinate of their centres), further
     teams follow by size.
 
     >>> classifier = TeamClassifier("siglip").fit(player_crops)
@@ -128,25 +134,30 @@ class TeamClassifier:
             features = features[
                 rng.choice(len(features), self.max_fit_samples, replace=False)
             ]
+        embeddings = features
         self._umap = None
-        enough = len(features) >= MIN_UMAP_SAMPLES
         if self.reducer == Reducer.UMAP:
-            if enough:
+            if len(features) >= MIN_UMAP_SAMPLES:
                 features = self._fit_umap(features)
             else:
                 logger.info("Only %d crops: clustering without UMAP", len(features))
-        n_clusters = self.n_teams + enough
+        spare = len(features) >= MIN_SPARE_SAMPLES and len(features) > self.n_teams
+        n_clusters = self.n_teams + 1 if spare else self.n_teams
         kmeans = KMeans(n_clusters=n_clusters, n_init=10, random_state=self.seed)
         labels = kmeans.fit_predict(features)
         centres = kmeans.cluster_centers_
-        by_size = np.argsort(-np.bincount(labels, minlength=n_clusters), kind="stable")
+        sizes = np.bincount(labels, minlength=n_clusters)
+        joined = None
+        if spare:
+            kept, joined = _one_team(embeddings, labels, centres, sizes)
+            sizes[kept] += sizes[joined]
+            sizes[joined] = -1  # sorts last
+        by_size = np.argsort(-sizes, kind="stable")[: self.n_teams]
         teams = sorted(by_size[:2], key=lambda c: centres[c, 0])
-        order = [*teams, *by_size[2 : self.n_teams]]
         self._team_of_cluster = np.empty(n_clusters, dtype=int)
-        self._team_of_cluster[order] = np.arange(self.n_teams)
-        for spare in by_size[self.n_teams :]:
-            distances = np.linalg.norm(centres[order] - centres[spare], axis=1)
-            self._team_of_cluster[spare] = distances.argmin()
+        self._team_of_cluster[[*teams, *by_size[2:]]] = np.arange(self.n_teams)
+        if joined is not None:
+            self._team_of_cluster[joined] = self._team_of_cluster[kept]
         self._kmeans = kmeans
         logger.info(
             "Fitted %d teams on %d crops (sizes %s)",
@@ -196,6 +207,33 @@ class TeamClassifier:
             f"TeamClassifier(embedder={type(self.embedder).__name__}, n_teams={self.n_teams}, "
             f"reducer={self.reducer!r}, fitted={self.is_fitted})"
         )
+
+
+def _one_team(
+    embeddings: np.ndarray, labels: np.ndarray, centres: np.ndarray, sizes: np.ndarray
+) -> tuple[int, int]:
+    """The two clusters to join, one of ``n_teams + 1`` being too many, larger first.
+
+    Whether two clusters are one kit is asked of the embeddings: UMAP lays
+    groups out at distances that say little about how alike they are.
+    """
+    *largest, smallest = np.argsort(-sizes, kind="stable")
+    means, spreads = {}, {}
+    for cluster in largest:
+        own = embeddings[labels == cluster]
+        means[cluster] = own.mean(axis=0)
+        spreads[cluster] = np.linalg.norm(own - means[cluster], axis=1).mean()
+
+    def gap(pair: tuple[int, int]) -> float:
+        a, b = pair
+        distance = np.linalg.norm(means[a] - means[b])
+        return float(distance - (spreads[a] + spreads[b]) / 2)
+
+    closest = min(combinations(largest, 2), key=gap)
+    if gap(closest) < 0:
+        return closest
+    distances = np.linalg.norm(centres[largest] - centres[smallest], axis=1)
+    return largest[distances.argmin()], smallest
 
 
 @cache
