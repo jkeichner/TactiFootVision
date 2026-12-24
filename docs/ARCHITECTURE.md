@@ -635,15 +635,15 @@ examples/             one script per functional area
     other that random mixing would give;
   * otherwise the smallest and the one nearest it.
 
-  Embeddings of fewer than 64 numbers get no spare cluster: halves of one kit
-  can share as few neighbours there as two kits do. Share of player tracks with the
-  right team, at the better of the two numberings of each clip and seed: mean
-  over clips (worst clip), 5 seeds, for annotated boxes and for a detector
-  with ByteTrack:
+  Embeddings of fewer than 16 numbers get no spare cluster: with 2 or 3 numbers
+  halves of one kit share as few neighbours as two kits do. Share of player
+  tracks with the right team, at the better of the two numberings of each clip
+  and seed: mean over clips (worst clip), 5 seeds, for annotated boxes and for
+  a detector with ByteTrack:
 
   | Clips, boxes | as many clusters as teams | one more | difference, 95% interval |
   |---|---|---|---|
-  | SoccerTrack demo clip, detected (players only) | 0.68 (seeds 0.51 to 0.93) | 0.93 (every seed) | |
+  | SoccerTrack demo clip, detected (players only) | 0.68 and 0.76 on two machines (seeds 0.51 to 0.93) | 0.93 (every seed) | |
   | 6 windows of 3 other SoccerTrack matches, detected | 0.869 (0.649) | 0.933 (0.747) | |
   | 57 SoccerNet-Tracking train, annotated | 0.999 (0.957) | 0.999 (0.957) | 0.000 [0.000, +0.001] |
   | 57 SoccerNet-Tracking train, detected | 0.970 (0.889) | 0.969 (0.889) | 0.000 [-0.001, 0.000] |
@@ -655,16 +655,24 @@ examples/             one script per functional area
   new seed, 0 of 48 draws on one machine and 2 of 24 on another fell below
   0.81, against 16 and 7 with two clusters. In the
   window at 0.747 one white kit splits into the bright near side and the dark
-  far side of the pitch. With 2, 3 or 5 tracks of one team left in 29 train
-  clips the split is as good as with two clusters (0.986, 0.997, 1.000
-  against 0.986, 0.997, 0.998).
+  far side of the pitch.
 
-  What the spare cluster costs: single clips move both ways. On 58 GSR
-  validation clips through the whole pipeline the share of people given the
-  right team changes by -0.4 points [-2.4, +1.6], all of it in one match,
-  where the mean of 5 seeds moved by -12 to +10 points per clip; the 49 GSR
-  test clips do not change. With `reducer=None` 11 to 14 of the 49 SoccerNet
-  test clips move by more than 0.03, with no clear difference in the mean.
+  With 2, 3 or 5 tracks of one team left and nobody else, 29 SoccerNet train
+  clips split as well as with two clusters (0.986, 0.997, 1.000 against 0.986,
+  0.997, 0.998). The demo clip and the 6 windows (4 seeds) stay hard either
+  way: 0.839, 0.846, 0.899 against 0.807, 0.826, 0.896, with 9, 9 and 6 of 28
+  fits below 0.81 against 12, 11 and 7. The halves of a kit that looks
+  different in sun and shade can share too few neighbours to be joined, and 3
+  of those 84 fits fell from above 0.95 to 0.50, 0.58 and 0.67; 9 rose from
+  below 0.81 to above it.
+
+  What the spare cluster costs: on 58 GSR validation clips through the whole
+  pipeline the share of people given the right team changes by -0.4 points
+  [-2.4, +1.6]. The changes above 2 points are all in one match, where the
+  mean of 5 seeds moved by -12 to +10 points per clip; the 49 GSR test clips
+  do not change. With `reducer=None` 11 (detected) and 14 (annotated) of the
+  49 SoccerNet test clips move by more than 0.03, 10 and 10 of them down, and
+  the means by -0.004 [-0.017, +0.014] and +0.008 [-0.018, +0.038].
   UMAP stays the default although it takes most of the team step's time on a
   short clip. Without it (`None`) the SoccerNet rows read 0.997 (0.950),
   0.967 (0.861), 0.962 (0.538) and 0.956 (0.810): test clips lose 0.034

@@ -18,14 +18,14 @@ MIN_UMAP_SAMPLES = 30
 # From this many crops on (and more than teams) k-means gets a spare cluster; among
 # fewer it would hold a crop or two of a team.
 MIN_SPARE_SAMPLES = 30
-# With fewer numbers per crop the halves of one kit share as few neighbours as two kits
-# do, so nothing tells a halved team from a spare cluster (the package's embedders give
-# 512 and more).
-MIN_SPARE_DIMS = 64
+# With only a few numbers per crop (mean colour) the halves of one kit share as few
+# neighbours as two kits do, so nothing tells a halved team from a spare cluster. The
+# package's embedders give 512 and more.
+MIN_SPARE_DIMS = 16
 # Two clusters are one kit when at least this share of the neighbours their crops would
-# have in each other, were the crops mixed at random, are there. Of about 330 measured
-# splits, pairs of teams had at most 0.13 with few exceptions and halves of one team
-# mostly 0.2 and more.
+# have in each other, were the crops mixed at random, are there. Pairs of teams mostly
+# measured under 0.1. Halves of one team mostly measured 0.2 to 0.4 on broadcast clips, but
+# down to 0.05 on panoramas where a kit looks different in sun and shade.
 ONE_KIT_LINKS = 0.15
 LINK_NEIGHBORS = 15
 
@@ -246,7 +246,8 @@ def _one_team(
         return float(found / at_random)
 
     closest = max(combinations(largest, 2), key=links)
-    if links(closest) >= ONE_KIT_LINKS:
+    # an empty smallest cluster (fewer different crops than clusters) leaves n_teams
+    if sizes[smallest] and links(closest) >= ONE_KIT_LINKS:
         return closest
     distances = np.linalg.norm(centres[largest] - centres[smallest], axis=1)
     return largest[distances.argmin()], smallest

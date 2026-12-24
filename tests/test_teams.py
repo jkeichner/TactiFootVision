@@ -272,8 +272,10 @@ def test_people_of_neither_team_do_not_claim_a_teams_cluster(reducer, seed):
     teams = classifier.fit_embeddings(embeddings).predict_embeddings(embeddings)
     first, second, others = (set(teams[kits == kit]) for kit in range(3))
     assert len(first) == len(second) == 1 and first != second
-    # the spare cluster takes the team of the nearest one; UMAP's distances are arbitrary
-    assert others == first if reducer is None else others <= {0, 1}
+    # the spare cluster joins one team whole: the nearest, but UMAP's distances are arbitrary
+    assert len(others) == 1
+    if reducer is None:
+        assert others == first
 
 
 @pytest.mark.parametrize("reducer", [None, "umap"])
@@ -300,10 +302,21 @@ def test_teams_in_similar_kits_are_not_taken_for_one(reducer):
 
 
 def test_few_numbers_per_crop_leave_no_spare_cluster():
-    # halves of one kit may share as few neighbours as two kits do: the rule cannot tell
-    crops = _crops((40, 40, 200), 90, 0) + _crops((140, 190, 200), 20, 1)
-    teams = TeamClassifier(MeanColorEmbedder(), reducer=None).fit_predict(crops)
-    assert len(set(teams[:90])) == len(set(teams[90:])) == 1 and teams[0] != teams[90]
+    # halves of one kit then share as few neighbours as two kits do: the rule cannot tell
+    noise = np.random.default_rng(0).normal(0, 0.1, (440, 2))
+    embeddings = noise + np.repeat([[0.0, 0.0], [0.8, 0.0]], [400, 40], axis=0)
+    classifier = TeamClassifier(MeanColorEmbedder(), reducer=None)
+    teams = classifier.fit_embeddings(embeddings).predict_embeddings(embeddings)
+    assert len(set(teams[:400])) == len(set(teams[400:])) == 1
+    assert teams[0] != teams[400]
+
+
+@pytest.mark.filterwarnings("ignore:Number of distinct clusters")
+def test_an_empty_spare_cluster_joins_no_teams():
+    embeddings = np.eye(2, 64)[[0] * 29 + [1]]
+    classifier = TeamClassifier(MeanColorEmbedder(), reducer=None)
+    teams = classifier.fit_embeddings(embeddings).predict_embeddings(embeddings)
+    assert len(set(teams[:29])) == 1 and teams[0] != teams[29]
 
 
 def test_as_many_crops_as_teams_leave_no_spare_cluster():
