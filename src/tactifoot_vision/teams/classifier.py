@@ -38,9 +38,9 @@ class TeamClassifier:
         embedder: registry name or an :class:`Embedder` instance.
         n_teams: number of teams.
         reducer: ``"umap"`` or ``None`` (cluster the raw embeddings). ``None``
-            can save several seconds on a process's first fit, but it mixed the
-            teams up where UMAP did not: on 4 of 106 SoccerNet clips with
-            annotated boxes, on 1 with detected ones (``docs/ARCHITECTURE.md``).
+            can save several seconds on a process's first fit, but on 49
+            SoccerNet clips with detected boxes it put 0.9% fewer tracks into
+            the right team (``docs/ARCHITECTURE.md``).
         umap_components, umap_neighbors, umap_min_dist: UMAP settings.
         seed: random state of UMAP, k-means and the fit subsample.
         max_fit_samples: fit on at most this many embeddings (a seeded random

@@ -621,29 +621,38 @@ examples/             one script per functional area
   `siglip` appends 16-bin colour histograms of them (`color_hist_bins=16`):
   SigLIP alone barely tells a referee's or goalkeeper's kit from a team's,
   and histograms of the full box measure the grass. Both are what
-  `assign_roles` needs to tell the kits apart.
-  UMAP stays the default although it takes most of the team step's time on a
-  short clip. On 106 SoccerNet-Tracking clips of 30 s, with the default SigLIP
-  features and crops, k-means on the raw embeddings is about as good on most
-  clips and mixes the two teams up on a few. Share of player tracks with the
-  right team, at the better of the two numberings of each clip and seed: mean
-  over clips (worst clip), 5 seeds, for annotated boxes and for YOLO with
+  `assign_roles` needs to tell the kits apart. The histograms are square
+  roots of the counts' shares, so clothes of one even colour are no farther
+  from both teams than a patterned kit is.
+  From 30 crops on, k-means gets one cluster more than teams. A detector that
+  calls staff, referees or goalkeepers players puts a third group of clothes
+  among the crops; UMAP lays such groups out as separate islands, and two
+  clusters then join any two of them, both teams included. The smallest
+  cluster is the spare one and takes the team of the nearest cluster, so
+  everyone still gets a team. Share of player tracks with the right team, at
+  the better of the two numberings of each clip and seed: mean over clips
+  (worst clip), 5 seeds, for annotated boxes and for a detector with
   ByteTrack:
 
-  | Clips, boxes | `"umap"` | `None` | `None` - `"umap"`, 95% interval | clips below 0.75, `None` |
-  |---|---|---|---|---|
-  | 57 train, annotated | 0.999 (0.957) | 0.999 (0.957) | 0.000 [-0.002, +0.001] | 0 |
-  | 57 train, detected | 0.970 (0.889) | 0.968 (0.861) | -0.002 [-0.005, +0.002] | 0 |
-  | 49 test, annotated | 0.997 (0.950) | 0.954 (0.520) | -0.043 [-0.080, -0.012] | 4 |
-  | 49 test, detected | 0.969 (0.810) | 0.960 (0.553) | -0.009 [-0.026, +0.001] | 1 |
+  | Clips, boxes | two clusters, plain histograms | now | difference, 95% interval |
+  |---|---|---|---|
+  | SoccerTrack demo clip, detected (players only) | 0.68 (seeds 0.51 to 0.93) | 0.95 (every seed) | |
+  | 6 windows of 3 other SoccerTrack matches, detected | 0.869 (0.649) | 0.937 (0.706) | |
+  | 57 SoccerNet-Tracking train, annotated | 0.999 (0.957) | 0.998 (0.947) | -0.001 [-0.003, +0.001] |
+  | 57 SoccerNet-Tracking train, detected | 0.970 (0.889) | 0.970 (0.867) | 0.000 [-0.003, +0.003] |
+  | 49 SoccerNet-Tracking test, annotated | 0.997 (0.950) | 0.994 (0.830) | -0.004 [-0.010, +0.002] |
+  | 49 SoccerNet-Tracking test, detected | 0.969 (0.810) | 0.971 (0.810) | +0.002 [0.000, +0.004] |
 
-  No clip falls below 0.75 with UMAP. The interval is a bootstrap over clips;
-  each split has only 3 matches, and every clip that fails is from one test
-  match, so how often a new match fails is unknown. Unit-length embeddings,
-  chosen on train from five cheap replacements (the others: PCA whitening to
-  3, 10 or 30 dimensions, and 100 k-means restarts), still fail on two test
-  clips. Nothing was tuned on the test clips, but earlier research had read
-  them.
+  The teams of the SoccerTrack clips were labelled by eye. In the window that
+  stays at 0.706 one white kit splits into the bright near side and the dark
+  far side of the pitch.
+  UMAP stays the default although it takes most of the team step's time on a
+  short clip. Without it (`None`) the same table reads 0.997 (0.947),
+  0.968 (0.861), 0.989 (0.800) and 0.962 (0.810) for the SoccerNet rows: no
+  clip falls below 0.75, but detected test clips lose 0.009
+  [0.004, 0.016]. The intervals are a bootstrap over clips; each SoccerNet
+  split has only 3 matches. Nothing was tuned on the test clips, but earlier
+  research had read them.
 * `Pipeline(detector, line_model=None, fixed_homography=None, undistortion=None, tracker="bytetrack", team_classifier=None, pitch=SoccerPitch(), ...)`.
   Per frame the `lines` model's points go to `homography.update(points, frame_size)`; `FrameResult` keeps `line_points` and `homography_fit`. A static calibrated camera gives `fixed_homography` (a 3x3 array, a `.npy`, or an `.npz` with `frame_to_pitch`) instead of a line model; a fisheye camera adds `undistortion` (`FisheyeUndistortion` or its `.npz` with `K`, `D`, `Knew`), which moves the anchors into the undistorted image before the projection while the frames stay as recorded.
   `.run(video, start=0, end=None, stride=1) -> PipelineResult`. The range is
