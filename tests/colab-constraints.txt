@@ -1,7 +1,7 @@
 # What the default Google Colab runtime ships, for the colab smoke job in CI:
 # installing the wheel with [rfdetr] and `-c tests/colab-constraints.txt` must resolve without
 # downgrading any of these. Source: https://github.com/googlecolab/backend-info
-# (pip-freeze.gpu.txt, read 2026-12-22; Python 3.13, Ubuntu 24.04). Update it
+# (pip-freeze.gpu.txt, read 2026-12-24; Python 3.13, Ubuntu 24.04). Update it
 # when Colab publishes a new runtime (research.google.com/colaboratory/runtime-version-faq.html)
 # and rerun the smoke. CUDA local tags are dropped: pip
 # treats torch==2.14.1 as satisfied by 2.14.1+cu130 or 2.14.1+cpu.
@@ -25,7 +25,7 @@ pyarrow==23.0.1
 umap-learn==0.5.12
 numba==0.64.0
 llvmlite==0.46.0
-pynndescent==0.8.0
+pynndescent==0.8.2
 huggingface_hub==1.33.0
 tokenizers==0.23.3
 safetensors==0.8.0
