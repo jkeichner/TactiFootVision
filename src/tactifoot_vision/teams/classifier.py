@@ -18,6 +18,10 @@ MIN_UMAP_SAMPLES = 30
 # From this many crops on (and more than teams) k-means gets a spare cluster; among
 # fewer it would hold a crop or two of a team.
 MIN_SPARE_SAMPLES = 30
+# With fewer numbers per crop the halves of one kit lie as far apart as two kits do,
+# so nothing tells a halved team from a spare cluster (the package's embedders give
+# 512 and more).
+MIN_SPARE_DIMS = 64
 
 
 class TeamClassifier:
@@ -25,7 +29,8 @@ class TeamClassifier:
 
     Crops are embedded (``"siglip"``, ``"resnet"`` or any :class:`Embedder`),
     optionally reduced with UMAP, and clustered with k-means. From
-    ``MIN_SPARE_SAMPLES`` crops on there is one cluster more than teams, for
+    ``MIN_SPARE_SAMPLES`` crops on (and for embeddings of at least
+    ``MIN_SPARE_DIMS`` numbers) there is one cluster more than teams, for
     people of neither team (staff, or referees and goalkeepers a detector calls
     players), who otherwise can claim a team's cluster and leave both teams in
     the other. Two clusters are then joined into one team: the smallest and the
@@ -141,7 +146,11 @@ class TeamClassifier:
                 features = self._fit_umap(features)
             else:
                 logger.info("Only %d crops: clustering without UMAP", len(features))
-        spare = len(features) >= MIN_SPARE_SAMPLES and len(features) > self.n_teams
+        spare = (
+            len(embeddings) >= MIN_SPARE_SAMPLES
+            and len(embeddings) > self.n_teams
+            and embeddings.shape[1] >= MIN_SPARE_DIMS
+        )
         n_clusters = self.n_teams + 1 if spare else self.n_teams
         kmeans = KMeans(n_clusters=n_clusters, n_init=10, random_state=self.seed)
         labels = kmeans.fit_predict(features)

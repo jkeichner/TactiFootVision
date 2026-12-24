@@ -249,38 +249,31 @@ def test_umap_is_skipped_for_a_handful_of_crops():
     )
 
 
-@pytest.mark.parametrize(
-    ("reducer", "cream_kit", "staff_kit", "seed"),
-    [
-        (None, (90, 140, 200), (200, 120, 15), 0),
-        ("umap", (140, 190, 200), (70, 20, 15), 0),
-        ("umap", (140, 190, 200), (70, 20, 15), 1),
-        ("umap", (140, 190, 200), (70, 20, 15), 3),
-    ],
-)
-def test_people_of_neither_team_do_not_claim_a_teams_cluster(
-    reducer, cream_kit, staff_kit, seed
-):
-    # a detector without a referee or staff class calls these players as well
-    red, cream = _crops((40, 40, 200), 60, 0), _crops(cream_kit, 50, 1)
-    teams = TeamClassifier(MeanColorEmbedder(), reducer=reducer, seed=seed).fit_predict(
-        red + cream + _crops(staff_kit, 30, 2)
-    )
-    assert len(set(teams[:60])) == 1 and len(set(teams[60:110])) == 1
-    assert teams[0] != teams[60]
-    # the spare cluster takes the team of the kit nearest it
-    kits = np.array([(40, 40, 200), cream_kit]), np.array(staff_kit)
-    if reducer is None:  # UMAP's distances between groups are arbitrary
-        nearer = int(np.linalg.norm(kits[0] - kits[1], axis=1).argmin())
-        assert set(teams[110:]) == {teams[[0, 60][nearer]]}
+def _kits(
+    sizes: Sequence[int], centres: Sequence[float] | float = 2.5
+) -> tuple[np.ndarray, np.ndarray]:
+    """Made-up embeddings of kits farther apart than their crops spread, and each one's kit.
 
-
-def _kits(sizes: Sequence[int], seed: int = 0) -> tuple[np.ndarray, np.ndarray]:
-    """Made-up embeddings of kits farther apart than their crops spread, and each one's kit."""
-    rng = np.random.default_rng(seed)
+    Every kit lies on an axis of its own, ``centres`` away from the origin.
+    """
     kits = np.repeat(np.arange(len(sizes)), sizes)
-    centres = 2.5 * np.eye(len(sizes), 128)
-    return centres[kits] + rng.normal(0, 0.1, (len(kits), 128)), kits
+    means = np.eye(len(sizes), 128) * np.broadcast_to(centres, len(sizes))[:, None]
+    noise = np.random.default_rng(0).normal(0, 0.1, (len(kits), 128))
+    return (means[kits] + noise).astype(np.float32), kits
+
+
+@pytest.mark.parametrize(
+    ("reducer", "seed"), [(None, 0), ("umap", 0), ("umap", 2), ("umap", 7)]
+)
+def test_people_of_neither_team_do_not_claim_a_teams_cluster(reducer, seed):
+    # a detector without a referee or staff class calls these 20 crops players as well
+    embeddings, kits = _kits([60, 60, 20], centres=[1.8, 2.0, 8.0])
+    classifier = TeamClassifier(MeanColorEmbedder(), reducer=reducer, seed=seed)
+    teams = classifier.fit_embeddings(embeddings).predict_embeddings(embeddings)
+    first, second, others = (set(teams[kits == kit]) for kit in range(3))
+    assert len(first) == len(second) == 1 and first != second
+    # the spare cluster takes the team of the nearest one; UMAP's distances are arbitrary
+    assert others == first if reducer is None else others <= {0, 1}
 
 
 @pytest.mark.parametrize("reducer", [None, "umap"])
@@ -294,6 +287,13 @@ def test_a_team_with_few_players_in_view_stays_a_team(reducer, sizes):
     teams = classifier.predict_embeddings(embeddings)
     assert len(set(zip(kits, teams, strict=True))) == len(sizes)
     assert set(teams) == set(range(len(sizes)))
+
+
+def test_few_numbers_per_crop_leave_no_spare_cluster():
+    # halves of one kit lie as far apart as two kits do, so the rule above cannot tell
+    crops = _crops((40, 40, 200), 90, 0) + _crops((140, 190, 200), 20, 1)
+    teams = TeamClassifier(MeanColorEmbedder(), reducer=None).fit_predict(crops)
+    assert len(set(teams[:90])) == len(set(teams[90:])) == 1 and teams[0] != teams[90]
 
 
 def test_as_many_crops_as_teams_leave_no_spare_cluster():
