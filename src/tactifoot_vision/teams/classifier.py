@@ -12,7 +12,8 @@ from tactifoot_vision.teams.embedders import EMBEDDERS, Embedder
 
 logger = logging.getLogger(__name__)
 
-# Below this many crops UMAP fails or returns unstable layouts; cluster directly.
+# Below this many crops UMAP fails or returns unstable layouts, and a spare cluster
+# would hold a crop or two of a team: cluster directly, into the teams alone.
 MIN_UMAP_SAMPLES = 30
 
 
@@ -20,17 +21,22 @@ class TeamClassifier:
     """Splits player crops into ``n_teams`` teams without labels.
 
     Crops are embedded (``"siglip"``, ``"resnet"`` or any :class:`Embedder`),
-    optionally reduced with UMAP, and clustered with k-means. Team numbers are
+    optionally reduced with UMAP, and clustered with k-means. From
+    ``MIN_UMAP_SAMPLES`` crops on there is one cluster more than teams: it takes
+    people of neither team (staff, or referees and goalkeepers a detector calls
+    players), who otherwise can claim a team's cluster and leave both teams in
+    the other. The smallest cluster is the spare one, and its crops
+    get the team of the nearest cluster. Team numbers are
     deterministic for the same data and ``seed``: the two largest clusters are
     teams 0 and 1 (ordered by the first coordinate of their centres), further
-    clusters follow by size.
+    teams follow by size.
 
     >>> classifier = TeamClassifier("siglip").fit(player_crops)
     >>> teams = classifier.predict(crops)
 
     Args:
         embedder: registry name or an :class:`Embedder` instance.
-        n_teams: number of clusters.
+        n_teams: number of teams.
         reducer: ``"umap"`` or ``None`` (cluster the raw embeddings). ``None``
             can save several seconds on a process's first fit, but it mixed the
             teams up where UMAP did not: on 4 of 106 SoccerNet clips with
@@ -123,20 +129,24 @@ class TeamClassifier:
                 rng.choice(len(features), self.max_fit_samples, replace=False)
             ]
         self._umap = None
+        enough = len(features) >= MIN_UMAP_SAMPLES
         if self.reducer == Reducer.UMAP:
-            if len(features) >= MIN_UMAP_SAMPLES:
+            if enough:
                 features = self._fit_umap(features)
             else:
                 logger.info("Only %d crops: clustering without UMAP", len(features))
-        kmeans = KMeans(n_clusters=self.n_teams, n_init=10, random_state=self.seed)
+        n_clusters = self.n_teams + enough
+        kmeans = KMeans(n_clusters=n_clusters, n_init=10, random_state=self.seed)
         labels = kmeans.fit_predict(features)
-        by_size = np.argsort(
-            -np.bincount(labels, minlength=self.n_teams), kind="stable"
-        )
-        teams = sorted(by_size[:2], key=lambda c: kmeans.cluster_centers_[c, 0])
-        order = [*teams, *by_size[2:]]
-        self._team_of_cluster = np.empty(self.n_teams, dtype=int)
+        centres = kmeans.cluster_centers_
+        by_size = np.argsort(-np.bincount(labels, minlength=n_clusters), kind="stable")
+        teams = sorted(by_size[:2], key=lambda c: centres[c, 0])
+        order = [*teams, *by_size[2 : self.n_teams]]
+        self._team_of_cluster = np.empty(n_clusters, dtype=int)
         self._team_of_cluster[order] = np.arange(self.n_teams)
+        for spare in by_size[self.n_teams :]:
+            distances = np.linalg.norm(centres[order] - centres[spare], axis=1)
+            self._team_of_cluster[spare] = distances.argmin()
         self._kmeans = kmeans
         logger.info(
             "Fitted %d teams on %d crops (sizes %s)",

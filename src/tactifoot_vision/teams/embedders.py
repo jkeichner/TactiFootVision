@@ -83,11 +83,11 @@ class SigLIPEmbedder(Embedder):
         batch_size: crops per forward pass.
         pooling: ``"mean"`` averages the patch tokens; ``"cls"`` uses SigLIP's
             attention-pooled output (SigLIP has no class token).
-        color_hist_bins: bins per channel of the appended colour histograms
-            (0 = none). They let ``assign_roles`` tell referees' and
+        color_hist_bins: bins per channel of the appended colour histograms,
+            as square roots (0 = none). They let ``assign_roles`` tell referees' and
             goalkeepers' kits from the teams', which SigLIP alone barely does.
-        color_hist_weight: factor applied to the histograms; the SigLIP part is
-            L2-normalised, so the weight is relative to a unit vector.
+        color_hist_weight: factor applied to the histograms; the SigLIP part and
+            each channel's histogram have unit length.
         color_space: ``"rgb"`` or ``"hsv"`` histograms.
         device: torch device; ``None`` picks CUDA when available.
     """
@@ -157,7 +157,13 @@ class SigLIPEmbedder(Embedder):
         return embeddings.astype(np.float32)
 
     def _histogram(self, crop: np.ndarray) -> np.ndarray:
-        """Per-channel L1-normalised histograms (OpenCV hue spans 0-180)."""
+        """Square roots of each channel's L1-normalised histogram (OpenCV hue spans 0-180).
+
+        The root (Hellinger distance) gives every crop's channel the same
+        length. Without it one even colour, all in one bin, makes a long
+        vector: a few staff or goalkeepers then lie farther from both teams
+        than the teams from each other, and take one of the two clusters.
+        """
         if self.color_space == ColorSpace.HSV:
             image, ranges = cv2.cvtColor(crop, cv2.COLOR_BGR2HSV), (180, 256, 256)
         else:
@@ -167,7 +173,7 @@ class SigLIPEmbedder(Embedder):
             hist = cv2.calcHist(
                 [image], [channel], None, [self.color_hist_bins], [0, upper]
             )
-            parts.append(hist.ravel() / max(float(hist.sum()), 1.0))
+            parts.append(np.sqrt(hist.ravel() / max(float(hist.sum()), 1.0)))
         return np.concatenate(parts)
 
 

@@ -249,6 +249,39 @@ def test_umap_is_skipped_for_a_handful_of_crops():
     )
 
 
+@pytest.mark.parametrize(
+    ("reducer", "cream_kit", "staff_kit", "seed"),
+    [
+        (None, (90, 140, 200), (200, 20, 15), 0),
+        ("umap", (140, 190, 200), (70, 20, 15), 0),
+        ("umap", (140, 190, 200), (70, 20, 15), 1),
+        ("umap", (140, 190, 200), (70, 20, 15), 3),
+    ],
+)
+def test_people_of_neither_team_do_not_claim_a_teams_cluster(
+    reducer, cream_kit, staff_kit, seed
+):
+    # a detector without a referee or staff class calls these players as well
+    red, cream = _crops((40, 40, 200), 60, 0), _crops(cream_kit, 50, 1)
+    teams = TeamClassifier(MeanColorEmbedder(), reducer=reducer, seed=seed).fit_predict(
+        red + cream + _crops(staff_kit, 30, 2)
+    )
+    assert len(set(teams[:60])) == 1 and len(set(teams[60:110])) == 1
+    assert teams[0] != teams[60]
+    assert set(teams[110:]) <= {0, 1}
+
+
+def test_siglip_histograms_are_as_long_for_one_even_colour_as_for_many():
+    # L1-normalised counts put even dark clothes farther from both kits than they are apart
+    embedder = object.__new__(SigLIPEmbedder)
+    embedder.color_hist_bins, embedder.color_space = 16, ColorSpace.RGB
+    even = np.full((20, 10, 3), 10, dtype=np.uint8)
+    (many,) = _crops((120, 120, 120), 1, 0)
+    for crop in (even, many):
+        channels = embedder._histogram(crop).reshape(3, 16)
+        np.testing.assert_allclose(np.linalg.norm(channels, axis=1), 1, rtol=1e-6)
+
+
 class _RecordingSigLIP:
     """Stands in for the SigLIP vision tower and keeps the pixels it was given."""
 
