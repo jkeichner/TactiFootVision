@@ -97,6 +97,7 @@ def _drop_unsaved_streams(node: nbformat.NotebookNode) -> None:
     none of it; its figures (the last state of a plot redrawn in place),
     errors and results are kept.
     """
+    node.metadata.pop("widgets", None)  # the state of the widgets dropped below
     for cell in node.cells:
         if cell.cell_type != "code":
             continue

@@ -105,8 +105,10 @@ def test_no_saved_cell_keeps_a_widget(build):
         "display_data", data={"application/vnd.jupyter.widget-view+json": {}}
     )
     node.cells[0].outputs = [widget, stream]
+    node.metadata["widgets"] = {"application/vnd.jupyter.widget-state+json": {}}
     build._drop_unsaved_streams(node)
     assert node.cells[0].outputs == [stream]
+    assert "widgets" not in node.metadata
 
 
 def _without_magics(source: str) -> str:
