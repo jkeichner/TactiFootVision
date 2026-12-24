@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# Smoke test on Colab: recreate the omarchy paths around the dataset data/team_review_sample, then run the extraction.
+# Smoke test on Colab: recreate the omarchy paths around sample/ (untracked, sent with --snapshot), then run the extraction.
 set -euo pipefail
 cd "$(dirname "$0")"
-data=$(cd ../../../data/team_review_sample && pwd)
+data=$PWD/sample
 repo=/home/kuba/projects/tactifoot_vision
 sam2=$repo/external/segment-anything-2-real-time
 raw=/mnt/storage/tactifoot_research/detector_data/raw
