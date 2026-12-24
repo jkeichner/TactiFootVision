@@ -238,8 +238,8 @@ class Models:
 
 
 def bounds(mask):
-    ys, xs = np.where(mask)
-    return (xs.min(), ys.min(), xs.max() + 1, ys.max() + 1) if len(xs) else None
+    x, y, w, h = cv2.boundingRect(mask.astype(np.uint8))
+    return (x, y, x + w, y + h) if w else None
 
 
 def cut(image, mask, fill):
@@ -390,7 +390,10 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("splits", nargs="+")
     parser.add_argument("--limit", type=int)
+    parser.add_argument("--shard", type=int, nargs=2, default=(0, 1), metavar=("INDEX", "COUNT"))
     args = parser.parse_args()
+    if args.shard[1] > 1:
+        torch.cuda.set_per_process_memory_fraction(0.36)
     try:
         import compute_state
     except ImportError:
@@ -411,6 +414,8 @@ def main():
         for n, (name, load) in enumerate(sources[split]()):
             if n == args.limit:
                 break
+            if n % args.shard[1] != args.shard[0]:
+                continue
             target = folder / f"{name}.npz"
             if not target.exists():
                 start = time.time()
