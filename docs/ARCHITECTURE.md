@@ -636,7 +636,10 @@ examples/             one script per functional area
   * otherwise the smallest and the one nearest it.
 
   Embeddings of fewer than 16 numbers get no spare cluster: with 2 or 3 numbers
-  halves of one kit share as few neighbours as two kits do. Share of player
+  halves of one kit share as few neighbours as two kits do. The numbers below
+  are for SigLIP with histograms; the 48 histogram numbers alone gain on the
+  demo's draws (0.67 to 0.86) and lose on one match in similar kits (0.96 to
+  0.92). Share of player
   tracks with the right team, at the better of the two numberings of each clip
   and seed: mean over clips (worst clip), 5 seeds, for annotated boxes and for
   a detector with ByteTrack:

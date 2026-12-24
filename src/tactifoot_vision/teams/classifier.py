@@ -44,7 +44,7 @@ class TeamClassifier:
     each having their nearest neighbours in the other (few players of a team
     in view, and k-means halved the other team). Team numbers are
     deterministic for the same data and ``seed``: the two largest teams are
-    0 and 1 (ordered by the first coordinate of their centres), further
+    0 and 1 (ordered by the first coordinate of their largest cluster's centre), further
     teams follow by size.
 
     >>> classifier = TeamClassifier("siglip").fit(player_crops)
@@ -234,6 +234,8 @@ def _one_team(
     from sklearn.neighbors import NearestNeighbors
 
     *largest, smallest = np.argsort(-sizes, kind="stable")
+    if sizes[smallest] == 0:  # fewer different crops than clusters: no team to join
+        return largest[0], smallest
     # no more neighbours than a crop has in its own cluster
     n_neighbors = max(1, min(LINK_NEIGHBORS, sizes[largest].min() - 1))
     near = NearestNeighbors(n_neighbors=n_neighbors).fit(embeddings).kneighbors()[1]
@@ -246,8 +248,7 @@ def _one_team(
         return float(found / at_random)
 
     closest = max(combinations(largest, 2), key=links)
-    # an empty smallest cluster (fewer different crops than clusters) leaves n_teams
-    if sizes[smallest] and links(closest) >= ONE_KIT_LINKS:
+    if links(closest) >= ONE_KIT_LINKS:
         return closest
     distances = np.linalg.norm(centres[largest] - centres[smallest], axis=1)
     return largest[distances.argmin()], smallest

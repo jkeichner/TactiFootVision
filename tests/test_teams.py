@@ -311,12 +311,14 @@ def test_few_numbers_per_crop_leave_no_spare_cluster():
     assert teams[0] != teams[400]
 
 
+@pytest.mark.filterwarnings("error::RuntimeWarning")
 @pytest.mark.filterwarnings("ignore:Number of distinct clusters")
-def test_an_empty_spare_cluster_joins_no_teams():
-    embeddings = np.eye(2, 64)[[0] * 29 + [1]]
+@pytest.mark.parametrize("others", [0, 1])
+def test_an_empty_spare_cluster_joins_no_teams(others):
+    embeddings = np.eye(2, 64)[[0] * (30 - others) + [1] * others]
     classifier = TeamClassifier(MeanColorEmbedder(), reducer=None)
     teams = classifier.fit_embeddings(embeddings).predict_embeddings(embeddings)
-    assert len(set(teams[:29])) == 1 and teams[0] != teams[29]
+    assert len(set(teams[: 30 - others])) == 1 and len(set(teams)) == 1 + others
 
 
 def test_as_many_crops_as_teams_leave_no_spare_cluster():
