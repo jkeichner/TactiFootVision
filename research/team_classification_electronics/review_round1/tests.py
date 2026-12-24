@@ -44,7 +44,9 @@ def holm(p):
 def interval(d, by_match):
     """Percentile bootstrap: clips within match, or whole matches when each match gives one value."""
     rng, total = np.random.default_rng(0), np.zeros(RESAMPLES)
-    parts = [d] if by_match else [part for _, part in d.groupby(level="game")]
+    # matches in numerical order, as in the published intervals
+    order = sorted(d.index.unique(level="game"), key=lambda g: (len(g), g))
+    parts = [d] if by_match else [d.xs(g, level="game", drop_level=False) for g in order]
     for part in parts:
         v = part.to_numpy()
         total += v[rng.integers(0, len(v), size=(RESAMPLES, len(v)))].sum(axis=1)
