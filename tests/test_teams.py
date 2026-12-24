@@ -289,8 +289,18 @@ def test_a_team_with_few_players_in_view_stays_a_team(reducer, sizes):
     assert set(teams) == set(range(len(sizes)))
 
 
+@pytest.mark.parametrize("reducer", [None, "umap"])
+def test_teams_in_similar_kits_are_not_taken_for_one(reducer):
+    # the teams' means lie closer than the crops of each spread around them
+    embeddings, kits = _kits([60, 60, 20], centres=[0.6, 0.6, 2.5])
+    classifier = TeamClassifier(MeanColorEmbedder(), reducer=reducer)
+    teams = classifier.fit_embeddings(embeddings).predict_embeddings(embeddings)
+    assert len(set(teams[kits == 0])) == len(set(teams[kits == 1])) == 1
+    assert teams[0] != teams[60]
+
+
 def test_few_numbers_per_crop_leave_no_spare_cluster():
-    # halves of one kit lie as far apart as two kits do, so the rule above cannot tell
+    # halves of one kit may share as few neighbours as two kits do: the rule cannot tell
     crops = _crops((40, 40, 200), 90, 0) + _crops((140, 190, 200), 20, 1)
     teams = TeamClassifier(MeanColorEmbedder(), reducer=None).fit_predict(crops)
     assert len(set(teams[:90])) == len(set(teams[90:])) == 1 and teams[0] != teams[90]
