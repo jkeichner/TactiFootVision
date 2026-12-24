@@ -195,7 +195,7 @@ class Models:
     @torch.inference_mode()
     def shirts(self, crops):
         out = []
-        chunks = [crops[i : i + 8] for i in range(0, len(crops), 8)]
+        chunks = [crops[i : i + 2] for i in range(0, len(crops), 2)]
 
         def prepare(chunk):
             return self.parse_in([cv2.cvtColor(c, cv2.COLOR_BGR2RGB) for c in chunk], return_tensors="pt").pixel_values
@@ -426,7 +426,8 @@ def main():
                 times = " ".join(f"{v:.1f}" for v in out["seconds"])
                 failed = out["meta"][:, 8:].mean(0).round(4).tolist()
                 print(
-                    f"{split} {name} boxes {len(out['meta'])} {time.time() - start:.0f}s [{times}] failed {failed}",
+                    f"{split} {name} boxes {len(out['meta'])} {time.time() - start:.0f}s [{times}] failed {failed}"
+                    f" gpu {torch.cuda.max_memory_reserved() / 1e9:.1f} GB",
                     flush=True,
                 )
             if compute_state and compute_state.should_stop():
