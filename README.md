@@ -1,6 +1,6 @@
 # TactiFoot Vision
 
-[![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/jkeichner/TactiFootVision/blob/v0.3.0/notebooks/00_overview.ipynb)
+[![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/jkeichner/TactiFootVision/blob/v0.4.0/notebooks/00_overview.ipynb)
 [![PyPI](https://img.shields.io/pypi/v/tactifoot-vision)](https://pypi.org/project/tactifoot-vision/)
 [![Python](https://img.shields.io/pypi/pyversions/tactifoot-vision)](https://pypi.org/project/tactifoot-vision/)
 [![License](https://img.shields.io/pypi/l/tactifoot-vision)](https://github.com/jkeichner/TactiFootVision/blob/master/LICENSE)

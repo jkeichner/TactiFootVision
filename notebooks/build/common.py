@@ -29,7 +29,7 @@ if importlib.util.find_spec("tactifoot_vision") is None:  # e.g. a fresh Colab r
 # The release the Colab badges open: the notebooks as they were at this tag, the
 # package their first cell installs; `master` may be ahead of it. A release
 # moves it to its own tag (never an rc).
-RELEASE_TAG = "v0.3.0"
+RELEASE_TAG = "v0.4.0"
 _COLAB_BASE = "https://colab.research.google.com/github/jkeichner/TactiFootVision/blob"
 _COLAB_BADGE = "https://colab.research.google.com/assets/colab-badge.svg"
 
