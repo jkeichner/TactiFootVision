@@ -3,6 +3,7 @@
 # dependencies = [
 #   "numpy==2.1.1", "scipy==1.16.2", "scikit-learn==1.5.2", "pandas==2.3.3",
 #   "torch==2.6.0", "torchvision==0.21.0", "transformers==4.57.0", "opencv-python==4.12.0.88",
+#   "umap-learn==0.5.7", "numba==0.62.1", "pynndescent==0.5.13",
 #   "pillow", "tqdm", "pyyaml", "pyarrow", "hydra-core>=1.3.2", "iopath>=0.1.10",
 # ]
 # ///
