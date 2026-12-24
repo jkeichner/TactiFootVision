@@ -1,6 +1,6 @@
 # The pitch homography: evidence for the line-network estimator
 
-This document is the evidence for ADR 0005 and for the homography numbers in the README. The full records are on the research branch [`research/homography-benchmark`](https://github.com/jkeichner/TactiFootVision/tree/research/homography-benchmark/experiments), a cleaned snapshot of the original research commits 1492a5a and 4578cd4 (private; images that show dataset footage are left out, see its `experiments/README.md`): its [`experiments/homography_bench`](https://github.com/jkeichner/TactiFootVision/tree/research/homography-benchmark/experiments/homography_bench) (the benchmark, its protocol `METRICS.md`, every scored record `experiments/homography_bench/results/<row>/<split>/metrics.json` and the comparisons in `experiments/homography_bench/results/compare/`) and [`experiments/homography_joint`](https://github.com/jkeichner/TactiFootVision/tree/research/homography-benchmark/experiments/homography_joint) (the hill climb, its report `REPORT.md`, its rules and its own records in `experiments/homography_joint/results/`). Each section below names the record a number comes from. Paths are relative to that branch; other commit IDs below are those of the private research history.
+This document is the evidence for ADR 0005. The full records are on the research branch [`research/homography-benchmark`](https://github.com/jkeichner/TactiFootVision/tree/research/homography-benchmark/experiments), a cleaned snapshot of the original research commits 1492a5a and 4578cd4 (private; images that show dataset footage are left out, see its `experiments/README.md`): its [`experiments/homography_bench`](https://github.com/jkeichner/TactiFootVision/tree/research/homography-benchmark/experiments/homography_bench) (the benchmark, its protocol `METRICS.md`, every scored record `experiments/homography_bench/results/<row>/<split>/metrics.json` and the comparisons in `experiments/homography_bench/results/compare/`) and [`experiments/homography_joint`](https://github.com/jkeichner/TactiFootVision/tree/research/homography-benchmark/experiments/homography_joint) (the hill climb, its report `REPORT.md`, its rules and its own records in `experiments/homography_joint/results/`). Each section below names the record a number comes from. Paths are relative to that branch; other commit IDs below are those of the private research history.
 
 ## 1. The question
 
@@ -98,7 +98,7 @@ ADR 0005, "Numbers"; records in `experiments/homography_bench/results/<row>/{val
 | causal AUC5 / p90 / D3 | 0.830 / 2.92 / 2.93 | 0.897 / 1.11 / 1.35 | AUC5 ≥ B0 − 0.01, p90 ≤ 1.05 × B0, D3 ≤ 1.1 × B0 |
 | causal jitter D1b p95 (m), all frames (not a guardrail) | 0.473 | 0.175 | |
 
-- **The shares the README quotes:** `A1_success@0.5` = 0.696 and `A1_success@1` = 0.934, the means over the 49 GSR test clips (`experiments/homography_bench/results/P-final/test/metrics.json`, `final`).
+- **Share of a clip's frames with a pitch error under 0.5 m and under 1 m:** `A1_success@0.5` = 0.696 and `A1_success@1` = 0.934, the means over the 49 GSR test clips (`experiments/homography_bench/results/P-final/test/metrics.json`, `final`).
 - **SN-Calib availability:** 0.771 on test, against B0's 0.839. Undetermined fits are refused by design.
 - **Valid against test:**
   - AUC5 0.886 → 0.898;
