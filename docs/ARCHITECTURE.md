@@ -622,15 +622,24 @@ examples/             one script per functional area
   SigLIP alone barely tells a referee's or goalkeeper's kit from a team's,
   and histograms of the full box measure the grass. Both are what
   `assign_roles` needs to tell the kits apart.
-  From 30 crops on, k-means gets one cluster more than teams. A detector that
-  calls staff, referees or goalkeepers players puts a third group of clothes
-  among the crops; UMAP lays such groups out as separate islands, and two
-  clusters then join any two of them, both teams included. The smallest
-  cluster is the spare one and takes the team of the nearest cluster, so
-  everyone still gets a team. Share of player tracks with the right team, at
-  the better of the two numberings of each clip and seed: mean over clips
-  (worst clip), 5 seeds, for annotated boxes and for a detector with
-  ByteTrack:
+  From 30 crops on (`MIN_SPARE_SAMPLES`), k-means gets one cluster more than
+  teams. A detector that calls staff, referees or goalkeepers players puts a
+  third group of clothes among the crops; UMAP lays such groups out as
+  separate islands, and two clusters then join any two of them, both teams
+  included. Two of the clusters are joined afterwards, so everyone still gets
+  a team:
+  * two of the large ones, when they are one kit. That happens when few
+    players of a team are in view and k-means halves the other team. They
+    count as one kit when their crops have, among their 15 nearest
+    neighbours, at least 0.15 (`ONE_KIT_LINKS`) of the neighbours in each
+    other that random mixing would give;
+  * otherwise the smallest and the one nearest it.
+
+  Embeddings of fewer than 64 numbers get no spare cluster: halves of one kit
+  can share as few neighbours there as two kits do. Share of player tracks with the
+  right team, at the better of the two numberings of each clip and seed: mean
+  over clips (worst clip), 5 seeds, for annotated boxes and for a detector
+  with ByteTrack:
 
   | Clips, boxes | as many clusters as teams | one more | difference, 95% interval |
   |---|---|---|---|
@@ -641,17 +650,29 @@ examples/             one script per functional area
   | 49 SoccerNet-Tracking test, annotated | 0.997 (0.950) | 0.996 (0.900) | -0.001 [-0.003, 0.000] |
   | 49 SoccerNet-Tracking test, detected | 0.969 (0.810) | 0.969 (0.810) | 0.000 [0.000, 0.000] |
 
-  The teams of the SoccerTrack clips were labelled by eye. The fix
-  makes a wrong split on the demo rare, not impossible: with a random 80% of
-  its tracks, 2 of 48 draws fell below 0.81, against 4 of 12 before. In the window at 0.747 one white kit splits into the bright
-  near side and the dark far side of the pitch.
+  The teams of the SoccerTrack clips were labelled by eye. A wrong split on
+  the demo is now rare, not impossible: with a random 80% of its tracks and a
+  new seed, 0 of 48 draws on one machine and 2 of 24 on another fell below
+  0.81, against 16 and 7 with two clusters. In the
+  window at 0.747 one white kit splits into the bright near side and the dark
+  far side of the pitch. With 2, 3 or 5 tracks of one team left in 29 train
+  clips the split is as good as with two clusters (0.986, 0.997, 1.000
+  against 0.986, 0.997, 0.998).
+
+  What the spare cluster costs: single clips move both ways. On 58 GSR
+  validation clips through the whole pipeline the share of people given the
+  right team changes by -0.4 points [-2.4, +1.6], all of it in one match,
+  where the mean of 5 seeds moved by -12 to +10 points per clip; the 49 GSR
+  test clips do not change. With `reducer=None` 11 to 14 of the 49 SoccerNet
+  test clips move by more than 0.03, with no clear difference in the mean.
   UMAP stays the default although it takes most of the team step's time on a
   short clip. Without it (`None`) the SoccerNet rows read 0.997 (0.950),
-  0.967 (0.861), 0.973 (0.731) and 0.956 (0.810): test clips lose 0.024
-  [0.010, 0.039] with annotated boxes and 0.013 [0.007, 0.020] with detected
+  0.967 (0.861), 0.962 (0.538) and 0.956 (0.810): test clips lose 0.034
+  [0.015, 0.059] with annotated boxes and 0.013 [0.007, 0.020] with detected
   ones. The intervals are a bootstrap over clips; each SoccerNet split has
-  only 3 matches. Nothing was tuned on the test clips, but earlier research
-  had read them.
+  only 3 matches. The test clips are not untouched: an earlier rule for
+  "one kit", by distance, failed on one test match in similar kits, and the
+  rule above was chosen with that match in view.
 * `Pipeline(detector, line_model=None, fixed_homography=None, undistortion=None, tracker="bytetrack", team_classifier=None, pitch=SoccerPitch(), ...)`.
   Per frame the `lines` model's points go to `homography.update(points, frame_size)`; `FrameResult` keeps `line_points` and `homography_fit`. A static calibrated camera gives `fixed_homography` (a 3x3 array, a `.npy`, or an `.npz` with `frame_to_pitch`) instead of a line model; a fisheye camera adds `undistortion` (`FisheyeUndistortion` or its `.npz` with `K`, `D`, `Knew`), which moves the anchors into the undistorted image before the projection while the frames stay as recorded.
   `.run(video, start=0, end=None, stride=1) -> PipelineResult`. The range is
