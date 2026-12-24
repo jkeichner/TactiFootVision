@@ -62,8 +62,6 @@ def configurations(f: dict, split: str) -> dict[str, np.ndarray]:
     if split == "detected":
         return out
     out |= {
-        "resnet_rgb@c0.2": raw("resnet/c0.2", "c0.2"),
-        "resnet@c0.2": f["resnet/c0.2"],
         "std_clip_rgb@c0.2": std("clip/c0.2", "c0.2"),
         "std_siglip_rgb@c0.2": std("siglip/c0.2", "c0.2"),
         "clip_rgb@c1.0": raw("clip/c1.0", "c1.0"),
@@ -90,6 +88,9 @@ def configurations(f: dict, split: str) -> dict[str, np.ndarray]:
         out[f"hist8@{region}"] = f[f"hist8/{region}"]
         out[f"clip_rgb@{region}"] = raw(f"clip/{image}", region)
         out[f"siglip_rgb@{region}"] = raw(f"siglip/{image}", region)
+    if split != "train":  # the development scores of ResNet-18 are published
+        out["resnet_rgb@c0.2"] = raw("resnet/c0.2", "c0.2")
+        out["resnet@c0.2"] = f["resnet/c0.2"]
     if split == "train":
         for r in (0.1, 0.15, 0.25):
             out[f"clip_rgb@c{r}"] = raw(f"clip/c{r}", f"c{r}")
