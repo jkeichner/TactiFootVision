@@ -33,3 +33,16 @@ In C, all action images of one match half are clustered together; halves with fe
 ## Statistics
 
 Mean per-clip difference, 95% percentile bootstrap (10,000 resamples of clips within match; matches in C), two-sided Wilcoxon signed-rank tests, Holm correction within each held-out set. The comparisons are listed in `frozen.json`, committed after development and before held-out scoring.
+
+## Addendum, 2026-12-25: follow-up for the response letter
+
+Written before the runs below. All scores above were already known, so everything here is exploratory: intervals are unadjusted and no configuration is chosen on it.
+
+1. Why CLIP + RGB drops between r = 0.2 and r = 0.4 (development only, `width.py`, `width_score.py`). Three explanations, one intervention each, on the boxes usable at r = 0.2:
+   - remaining background: `f{r}` keeps the window r and fills everything outside the SAM2 mask of the player with the mean color of the player pixels in the window. If background is the cause, accuracy at r = 0.3 and 0.4 returns to the level of r = 0.2.
+   - width or height: `w{a}h{b}` changes one side of the window only.
+   - visible detail: `l{r}` keeps the window r, downsampled to the pixel size of the r = 0.2 crop.
+   Diagnostics on the plain grid: accuracy of a linear classifier with held-out tracks (is the team still in the features?), k-means started from the two team means and its inertia against the inertia of the chosen partition (is the team split the optimum of k-means?), and what the chosen partition agrees with.
+2. Where the loss with detected boxes comes from (held-out A, `chain.py`). The same matched boxes are scored with annotated boxes and tracks, detected boxes averaged over annotated identities, detected boxes of the two teams averaged over ByteTrack tracks, and the full detector output.
+3. Intervals for the four requested comparisons (`followup.py`): goalkeepers left out of the fit, background left out of the histogram, no histogram, detected boxes and tracks.
+4. Real SAM2 mask for Figure 1 (SNMOT-146, frame 511, track 21) and times of pose, parsing and the torso pipeline on the six clips and with the rules of the timing table (`mask_timing.py`).

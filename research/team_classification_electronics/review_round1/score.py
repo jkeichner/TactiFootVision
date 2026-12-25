@@ -262,13 +262,12 @@ def iou(a, b):
     return inter / (area[0][:, None] + area[1][None] - inter)
 
 
-def detected_clip(job):
+def matched(d, clip):
+    """Annotated team, identity and person flag of every detection, and the number of annotated team boxes."""
     from extract import track_roles
     from january import SPLITS, Clip, experiment_args, load_experiment
     from scipy.optimize import linear_sum_assignment
 
-    _, clip, game = job
-    f, d = load("detected", clip)
     exp = load_experiment()
     source = Clip(exp, SPLITS / "test" / clip, experiment_args(exp, Path("/tmp/unused"), "clip"))
     roles = track_roles(source.dir)
@@ -291,6 +290,13 @@ def detected_clip(job):
         truth[at[a[ok]]] = [source.teams.get(i, -1) for i in ids]
         annotated[at[a[ok]]] = ids
     total = int(gt["track_id"].isin(source.teams).sum())
+    return truth, annotated, person, total
+
+
+def detected_clip(job):
+    _, clip, game = job
+    f, d = load("detected", clip)
+    truth, _, person, total = matched(d, clip)
     rows = []
     for name, x in configurations(f, "detected").items():
         keep, ready = prepared(x)
