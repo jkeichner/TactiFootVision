@@ -55,7 +55,8 @@ def one(job):
                 value = S.swap(t, pred)
                 out.append({"config": f"{name}|{stage}", "unit": unit, "accuracy": value, "n": len(t)})
                 if stage == "detector output":
-                    out.append({"config": f"{name}|missed boxes wrong", "unit": unit, "accuracy": value * len(t) / total, "n": total})
+                    value *= len(t) / total
+                    out.append({"config": f"{name}|missed boxes wrong", "unit": unit, "accuracy": value, "n": total})
     return [{"split": "test", "game": game, "clip": clip, **r} for r in out]
 
 

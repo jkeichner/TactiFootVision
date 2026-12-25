@@ -44,7 +44,8 @@ def one(job):
             todo[f"{model}:c{r}"] = np.concatenate([f[f"{model}/c{r}"], f[f"hist32/c{r}"]], axis=1)[rows]
         for r in (0.3, 0.4, 0.6, 1.0):
             todo[f"{model}:c{r}"] = S.cached(clip, model, r, d)[rows]
-    out = [{"config": f"c{r}", "measure": "player_in_square", "value": v} for r, v in zip(SQUARE, extra["square"].mean(0))]
+    seen = zip(SQUARE, extra["square"].mean(0))
+    out = [{"config": f"c{r}", "measure": "player_in_square", "value": v} for r, v in seen]
     for name, x in todo.items():
         keep = np.isfinite(x).all(1)
         x, t, g = x[keep].astype(np.float32), y[keep], track[keep]
