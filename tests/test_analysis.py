@@ -1,11 +1,15 @@
 """Match analysis over a pipeline result (``tv.analysis``)."""
 
+import dataclasses
+import re
+
 import numpy as np
 import pandas as pd
 import pytest
 import supervision as sv
 
 import tactifoot_vision as tv
+from tactifoot_vision.analysis.space import _MODELS
 from tactifoot_vision.enums import SpaceModel
 from tactifoot_vision.pipeline import NO_TEAM, FrameResult, PipelineResult
 from tactifoot_vision.pitch import SoccerPitch
@@ -594,15 +598,16 @@ def test_pitch_control_reads_velocities_near_the_selected_frames_only():
 
 def test_space_control_documents_each_model_option_and_default():
     doc = tv.analysis.space_control.__doc__
-    for option, default in [
-        ("smoothing", "1.2"),
-        ("reaction_time", "0.7"),
-        ("max_speed", "5.0"),
-        ("intercept_sigma", "0.45"),
-        ("control_rate", "4.3"),
-        ("velocity_window", "0.5"),
-    ]:
-        assert f"``{option}`` ({default}" in doc
+    defaults = {
+        field.name: field.default
+        for model in _MODELS.values()
+        for field in dataclasses.fields(model)
+    }
+    documented = {
+        option: float(value)
+        for option, value in re.findall(r"``(\w+)`` \((\d+(?:\.\d+)?)", doc)
+    }
+    assert documented == defaults
 
 
 # ------------------------------------------------- carrier, possession, passes
