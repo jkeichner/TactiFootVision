@@ -443,5 +443,5 @@ def test_the_aggregate_of_one_clip_is_that_clip():
 
 
 def test_the_aggregate_of_no_clips_is_an_error():
-    with pytest.raises(ValueError, match="at least one"):
+    with pytest.raises(ValueError, match="evaluate_teams_clips needs at least one"):
         evaluate_teams_clips([])
